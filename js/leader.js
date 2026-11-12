@@ -40,7 +40,7 @@
       '<div class="t"><b>Leader dashboard</b><span>Signed in as Leaders</span></div>' +
       A.outBtn().replace('class="out"', 'class="out onlym"') + '</div>' +
       '<nav class="ltabs">' + tab('#/leader', 'give', 'Give points') + tab('#/leader/attendance', 'attendance', 'Attendance') +
-      tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/rules', 'rules', 'Rules') + tab('#/leader/safety', 'safety', 'Safety') +
+      tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/rules', 'rules', 'Rules') + tab('#/leader/safety', 'safety', 'Data export') +
       '<a class="ltab lview" href="#/ranking">View as equipier</a></nav>' +
       '<div class="lfoot"><img src="assets/hearts.svg" alt="À Coeurs Vaillants logo"><button class="signout" data-act="logout">Sign out</button></div>' +
       '</aside><main class="lmain"><h1 class="ltitle">' + esc(title) + '</h1><div class="lbody">' + inner + '</div></main></div>';
@@ -475,7 +475,7 @@
   }
 
 
-  // ---------- SAFETY: CSV export + printable emergency sheet ----------
+  // ---------- DATA EXPORT: CSV + printable data sheet ----------
   async function loadPrivate() {
     var rows = A.must(await sb.from('equipier_private').select('equipier_id,father_phone,mother_phone,food_allergies,medicine'));
     var m = {}; rows.forEach(function (r) { m[r.equipier_id] = r; });
@@ -506,14 +506,14 @@
   }
   function paintSafety() {
     var n = L.people.filter(function (p) { return p.active; }).length;
-    var inner = '<div class="lcard"><h2 class="lh2">Emergency sheet</h2>' +
-      '<p class="rnote">One page for camps and trips: every active equipier with age, parent phones, food allergies and medicine. Allergies and medicine are highlighted.</p>' +
-      '<a class="lcta accent" href="#/leader/emergency" style="text-decoration:none">Open the printable sheet</a></div>' +
+    var inner = '<div class="lcard"><h2 class="lh2">Data sheet</h2>' +
+      '<p class="rnote">A printable page for camps and trips: every active equipier with age, parent phones, food allergies and medicine. Allergies and medicine are highlighted.</p>' +
+      '<a class="lcta accent" href="#/leader/emergency" style="text-decoration:none">Open the data sheet</a></div>' +
       '<div class="lcard"><h2 class="lh2">Download as spreadsheet</h2>' +
       '<p class="rnote">A CSV file with all ' + L.people.length + ' equipiers (' + n + ' active), including the leaders-only fields. It opens in Excel or Google Sheets.</p>' +
       '<button class="lcta" data-l="csv">Download CSV</button></div>' +
       '<p class="rnote" style="padding-bottom:20px">These contain private information. Keep printed sheets with a leader and delete downloaded files when you no longer need them.</p>';
-    put(shell('safety', 'Safety', inner));
+    put(shell('safety', 'Data export', inner));
   }
   function paintEmergency() {
     var rows = safetyRows(true).map(function (p) {
@@ -523,11 +523,11 @@
         '<td class="' + (q.food_allergies ? 'warn' : '') + '">' + esc(q.food_allergies || '') + '</td>' +
         '<td class="' + (q.medicine ? 'warn' : '') + '">' + esc(q.medicine || '') + '</td></tr>';
     }).join('');
-    var inner = '<div class="noprint lrow"><a class="back dark" href="#/leader/safety">← Safety</a><button class="lcta slim" data-l="print" style="padding:0 24px">Print</button></div>' +
-      '<div class="esheet"><div class="eh"><img src="assets/ardents.jpg" alt=""><div><h2>Emergency sheet</h2><span>Ardents Toujours · printed ' + esc(A.fmtLong(A.todayIso())) + '</span></div></div>' +
+    var inner = '<div class="noprint lrow"><a class="back dark" href="#/leader/safety">← Data export</a><button class="lcta slim" data-l="print" style="padding:0 24px">Print</button></div>' +
+      '<div class="esheet"><div class="eh"><img src="assets/ardents.jpg" alt=""><div><h2>Data sheet</h2><span>Ardents Toujours · printed ' + esc(A.fmtLong(A.todayIso())) + '</span></div></div>' +
       '<div class="tscroll"><table class="etable"><thead><tr><th>Name</th><th>Grade</th><th>Age</th><th>Father</th><th>Mother</th><th>Food allergies</th><th>Medicine</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<p class="efoot">Confidential: for leaders only. Do not leave this sheet unattended.</p></div>';
-    put(shell('safety', 'Emergency sheet', inner));
+    put(shell('safety', 'Data sheet', inner));
   }
 
   // ---------- routing ----------
