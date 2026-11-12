@@ -383,6 +383,9 @@
       '<span class="mut sm">Equipiers never see these fields.</span></div>' +
       '<div class="formbar"><button class="lcta" data-l="saveeq"' + (L.busy ? ' disabled' : '') + '>' + (L.busy ? 'Saving…' : (isNew ? 'Add equipier' : 'Save changes')) + '</button>' +
       (isNew ? '' : '<button class="dangerbtn" data-l="deact">' + (E.confirm ? 'Tap again to confirm' : (p.active ? 'Deactivate this equipier' : 'Reactivate this equipier')) + '</button>') +
+      (isNew ? '' : (E.delAsk
+        ? '<div class="delbox"><b>Delete ' + esc(p.name) + ' forever?</b><span>This also deletes all their points, attendance, notes and photo. It cannot be undone. To keep their history, use Deactivate instead.</span><div class="two"><button class="lbtn" data-l="delno">Cancel</button><button class="lcta slim dangerfill" data-l="delyes"' + (L.busy ? ' disabled' : '') + '>' + (L.busy ? 'Deleting…' : 'Yes, delete forever') + '</button></div></div>'
+        : '<button class="dangerbtn" data-l="delask">Delete this equipier permanently</button>')) +
       '</div></div>';
     put(shell('equipiers', isNew ? 'Add equipier' : 'Edit equipier', inner));
   }
@@ -412,6 +415,27 @@
       L.busy = false; location.hash = '#/leader/equipiers';
       return;
     } catch (e) { fail(e); }
+    L.busy = false; paintEdit();
+  }
+
+  async function deleteEquipier() {
+    var E = L.edit; if (!E || !E.id || L.busy) return;
+    L.busy = true; paintEdit();
+    try {
+      var id = E.id, old = E.p.photo_path;
+      var att = A.must(await sb.from('attendance').select('id').eq('equipier_id', id));
+      var ids = att.map(function (x) { return x.id; });
+      A.must(await sb.from('awards').delete().eq('equipier_id', id));
+      if (ids.length) A.must(await sb.from('attendance_private').delete().in('attendance_id', ids));
+      A.must(await sb.from('attendance').delete().eq('equipier_id', id));
+      A.must(await sb.from('equipier_private').delete().eq('equipier_id', id));
+      A.must(await sb.from('equipiers').delete().eq('id', id));
+      await dropPhoto(old);
+      L.sel = {}; await loadBase(true); A.resetData();
+      A.toast('Equipier deleted');
+      L.busy = false; location.hash = '#/leader/equipiers';
+      return;
+    } catch (e) { fail(e, 'Could not delete: ' + (e && e.message ? e.message : e)); }
     L.busy = false; paintEdit();
   }
   async function toggleActive() {
@@ -567,6 +591,9 @@
     else if (act === 'grade') { L.grade = (L.grade === v && v !== 'all') ? 'all' : v; paintEquipiers(); }
     else if (act === 'saveeq') saveEquipier();
     else if (act === 'deact') toggleActive();
+    else if (act === 'delask') { L.edit.delAsk = true; paintEdit(); }
+    else if (act === 'delno') { L.edit.delAsk = false; paintEdit(); }
+    else if (act === 'delyes') deleteEquipier();
     else if (act === 'rsw') { var rr = L.rules.find(function (x) { return x.id === id; }); if (rr) updRule(id, { active: !rr.active }); }
     else if (act === 'rpts') {
       var r2 = L.rules.find(function (x) { return x.id === id; });
