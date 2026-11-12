@@ -1,0 +1,17 @@
+name: Keep Supabase awake
+on:
+  schedule:
+    - cron: '17 5 * * *'   # every day, 05:17 UTC
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call ping()
+        run: |
+          code=$(curl -s -o /tmp/out -w '%{http_code}' -X POST \
+            'https://dbmgogjchgwhwumvcegm.supabase.co/rest/v1/rpc/ping' \
+            -H 'apikey: sb_publishable_Z4NXR2Ck11kb0g74XMzF-g_zdM9IYJ1' \
+            -H 'Content-Type: application/json' -d '{}')
+          echo "HTTP $code: $(cat /tmp/out)"
+          test "$code" = "200"
