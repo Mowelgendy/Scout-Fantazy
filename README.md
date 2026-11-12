@@ -1,1 +1,111 @@
-# Scout-Fantazy
+# Ardents Fantazy
+
+A free, fantasy-league style points app for our scout group. Leaders give points for uniform, punctuality, help and good behaviour, and take attendance. Every equipier sees a live ranking on their phone, with a podium for the round and for the whole season.
+
+It runs entirely on free tiers: a static website on Cloudflare Pages and a Supabase database. No server to maintain.
+
+> The screenshots below use made-up demo names. No real equipier data is in this repository.
+
+## Screenshots
+
+### On a phone
+
+| Login | Round of the day | Overall |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/01-login.png" width="220" alt="Login screen"> | <img src="docs/screenshots/02-round.png" width="220" alt="Ranking for one meeting, with podium"> | <img src="docs/screenshots/03-overall.png" width="220" alt="Overall ranking with podium"> |
+
+| Equipier profile | Give points (leader) | Attendance (leader) |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/04-profile.png" width="220" alt="Equipier profile"> | <img src="docs/screenshots/05-leader-give.png" width="220" alt="Leader gives points to selected equipiers"> | <img src="docs/screenshots/06-leader-attendance.png" width="220" alt="Leader marks attendance"> |
+
+| Edit equipier (leader) | Rules (leader) |
+|:---:|:---:|
+| <img src="docs/screenshots/07-leader-edit.png" width="220" alt="Edit an equipier, with leaders-only fields"> | <img src="docs/screenshots/08-leader-rules.png" width="220" alt="Edit rules and points"> |
+
+### On a computer
+
+The same app adapts to wide screens.
+
+<img src="docs/screenshots/09-wide-ranking.png" width="760" alt="Ranking on a computer">
+
+<img src="docs/screenshots/10-wide-leader-give.png" width="760" alt="Leader dashboard on a computer">
+
+<img src="docs/screenshots/11-wide-data-sheet.png" width="760" alt="Printable data sheet">
+
+## What it does
+
+**For equipiers** (one shared login)
+- Ranking for **the round of the day** and **overall**, each with a podium; ties share the same rank
+- Browse all equipiers and filter by grade (6ème primaire, 1ère préparatoire, 2ème préparatoire)
+- Profiles with photo, age, school, phone and attendance summary
+- Works on phones and computers
+
+**For leaders** (one shared leaders login)
+- **Give points** to several equipiers at once, for any date, with an Undo for mistakes
+- **Attendance**: present, excused or absent, plus a late flag with minutes and reason. Present equipiers get the Attendance points automatically
+- **Equipiers**: add, edit, deactivate or delete; search; birthdays; photos from the camera, gallery or a computer
+- **Leaders-only fields**: parents' phones, food allergies, medicine, excuse and late reasons, and a private note. Equipiers can never see these
+- **Rules**: change points, turn rules on or off, add or delete rules. Changing a rule only affects points given from then on
+- **Data export**: a CSV download and a printable data sheet for camps and trips
+
+## How points work
+
+- Each rule has a name and a number of points (it can be negative).
+- Giving a rule stores the points at that moment, so editing a rule later never changes the past.
+- Attendance is its own system. Marking someone present creates an Attendance award from the active Attendance rule. Lateness does not change points.
+- A round is one meeting date. "Round of the day" ranks the points given on that date. "Overall" ranks everything.
+
+## Privacy and security
+
+The website itself is public code, so security lives in the database:
+
+- **Row Level Security** on every table. Equipiers can read names, grades and points. Only the leaders account can write anything or read the private tables
+- Anonymous visitors get nothing
+- Photos are in a **private** storage bucket and shown through short-lived signed links, so only logged-in people can see them
+- The browser only ever holds the Supabase *publishable* key. The secret key is never used or stored here
+- Private fields are in a separate table (`equipier_private`) that equipiers cannot read, instead of hidden fields in a shared one
+
+## Tech
+
+- Plain HTML, CSS and JavaScript, no build step
+- [Supabase](https://supabase.com): Postgres, Auth, Row Level Security, Storage
+- [Cloudflare Pages](https://pages.cloudflare.com): hosting, redeployed automatically on every push
+- GitHub Actions: weekly database backup and a daily keep-alive
+
+## Project structure
+
+```
+index.html          page shell
+css/style.css       all styles (phone first, wide-screen layout from 900px)
+js/config.js        Supabase address and publishable key
+js/app.js           login, ranking, equipier list, profiles
+js/leader.js        leader dashboard
+vendor/supabase.js  Supabase client, copied here so there is no CDN dependency
+assets/             logos
+db/                 SQL scripts, run in order in the Supabase SQL Editor
+docs/screenshots/   images used in this README
+.github/workflows/  backup.yml and keepalive.yml
+```
+
+## Running your own copy
+
+1. Create a Supabase project, then run the scripts in `db/` in numeric order in the **SQL Editor**.
+2. In **Authentication, Users**, create two accounts with *Auto confirm* on: one shared login for equipiers and one for leaders. Add the leaders account to the `leaders` table.
+3. Put your project address, publishable key and the equipiers login email in `js/config.js`.
+4. Push the repo to GitHub, then in Cloudflare create a **Pages** project from it. Leave the build command empty and use the repository root as the output directory.
+5. Optional, for backups: add a repository secret `SUPABASE_DB_URL` (the *Session pooler* connection string) and keep the two workflows in `.github/workflows/`.
+
+## Backups
+
+- **Weekly**: every Friday GitHub dumps the database and keeps the file for 90 days (Actions tab, then the run, then Artifacts)
+- **Daily keep-alive**: calls a tiny `ping()` function so the free Supabase plan does not pause the project
+- Photos are not part of the dump. Re-upload them if they are ever lost
+- Backups contain private data. Keep the repository private and delete downloaded copies when done
+
+## Making changes
+
+Edit the files, then `git add -A`, `git commit` and `git push`. Cloudflare redeploys by itself in about a minute. Data changes (points, equipiers, rules) save straight to the database and need no deploy.
+
+---
+
+Built for the Ardents Toujours scout group by Mohamed.
