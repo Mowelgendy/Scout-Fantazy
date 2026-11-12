@@ -16,7 +16,7 @@
       sel: {}, ruleId: null, giveDate: A.todayIso(), recent: [],
       att: null, attDate: A.todayIso(),
       q: '', grade: 'all', birthdays: [],
-      addRule: false, ruleErr: '',
+      addRule: false, ruleErr: '', delRule: null,
       edit: null, busy: false
     };
   }
@@ -333,7 +333,8 @@
         '<button class="sw" role="switch" aria-checked="' + r.active + '" aria-label="' + esc(r.name) + ' active" data-l="rsw" data-id="' + r.id + '"><span></span></button></div>' +
         '<div class="rctl"><button class="step" data-l="rpts" data-id="' + r.id + '" data-v="-1" aria-label="Decrease points">−</button>' +
         '<span class="val' + (r.points < 0 ? ' neg' : '') + '">' + fmt(r.points) + '</span>' +
-        '<button class="step" data-l="rpts" data-id="' + r.id + '" data-v="1" aria-label="Increase points">+</button><span class="mut sm">points</span></div></div>';
+        '<button class="step" data-l="rpts" data-id="' + r.id + '" data-v="1" aria-label="Increase points">+</button><span class="mut sm">points</span>' +
+        (r.is_attendance ? '' : '<button class="rdel' + (L.delRule === r.id ? ' sure' : '') + '" data-l="rdel" data-id="' + r.id + '">' + (L.delRule === r.id ? 'Tap again to delete' : 'Delete') + '</button>') + '</div></div>';
     }).join('');
     var add = L.addRule
       ? '<div class="rule addbox"><div class="field"><label for="r-name">Rule name</label><input id="r-name" autocomplete="off"></div>' +
@@ -352,6 +353,18 @@
     var old = Object.assign({}, r); Object.assign(r, patch); paintRules();
     try { A.must(await sb.from('rules').update(patch).eq('id', id)); }
     catch (e) { Object.assign(r, old); fail(e); paintRules(); }
+  }
+  async function delRule(id) {
+    if (L.delRule !== id) { L.delRule = id; paintRules(); return; }
+    L.delRule = null;
+    try {
+      var res = await sb.from('rules').delete().eq('id', id);
+      if (res.error) {
+        if (res.error.code === '23503') { A.toast('Points were already given with this rule, so it can\'t be deleted. Turn it off instead.', true); paintRules(); return; }
+        throw res.error;
+      }
+      await loadBase(true); A.toast('Rule deleted'); paintRules();
+    } catch (e) { fail(e); paintRules(); }
   }
   async function addRule() {
     var name = val('r-name').trim(), pts = parseInt(val('r-pts'), 10);
@@ -405,6 +418,7 @@
     else if (act === 'raddopen') { L.addRule = true; L.ruleErr = ''; paintRules(); var el = document.getElementById('r-name'); if (el) el.focus(); }
     else if (act === 'raddcancel') { L.addRule = false; L.ruleErr = ''; paintRules(); }
     else if (act === 'raddsave') addRule();
+    else if (act === 'rdel') delRule(id);
   });
   app.addEventListener('input', function (ev) {
     var t = ev.target, k = t.getAttribute && t.getAttribute('data-l-input'); if (!k) return;
