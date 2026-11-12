@@ -58,6 +58,15 @@
     return items;
   }
   function must(res) { if (res.error) throw res.error; return res.data; }
+  var toastTimer = null;
+  function toast(msg, isErr) {
+    var t = document.getElementById('toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = msg; t.className = isErr ? 'err' : ''; t.style.display = 'block';
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.style.display = 'none'; }, 3200);
+  }
+  // Forget cached public data so ranking, profiles and counts reload after a change.
+  function resetData() { S.board = null; S.profiles = {}; S.att = {}; S.rounds = {}; S.dates = []; }
 
   // ---------- data ----------
   async function loadCore() {
@@ -96,13 +105,13 @@
     gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="18" r="2" fill="currentColor"/></svg>',
     back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>'
   };
+  function outBtn() {
+    return '<button class="out" data-act="logout" aria-label="Sign out"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M16 8l4 4-4 4M20 12H9"/></svg></button>';
+  }
   function header(sub) {
     return '<div class="top"><img class="logo" src="assets/ardents.jpg" alt="Ardents Toujours logo">' +
       '<div class="t"><b>Ardents Fantazy</b><span>' + esc(sub) + '</span></div>' +
       '<img class="heart" src="assets/hearts.svg" alt="À Coeurs Vaillants logo">' + outBtn() + '</div>';
-  }
-  function outBtn() {
-    return '<button class="out" data-act="logout" aria-label="Sign out"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M16 8l4 4-4 4M20 12H9"/></svg></button>';
   }
   function nav(active) {
     function a(href, key, icon, label) {
@@ -218,12 +227,6 @@
       '</div></div><div class="spacer"></div><div class="note"><img src="assets/hearts.svg" alt="">Parent phones, allergies and medicine are for leaders only.</div>' + nav('equipiers');
   }
 
-  function renderLeader() {
-    app.innerHTML = header('Leader dashboard') +
-      '<div class="banner"><b>Leader dashboard: coming next</b>You are signed in as a leader. Giving points, attendance and managing equipiers are built in the next phase.</div>' +
-      '<div class="spacer"></div>' + nav('leader');
-  }
-
   // ---------- routing ----------
   async function route() {
     try {
@@ -238,7 +241,7 @@
       var h = location.hash.replace(/^#\/?/, '').split('/');
       if (h[0] === 'equipiers') await renderEquipiers();
       else if (h[0] === 'equipier' && h[1]) await renderProfile(h[1]);
-      else if (h[0] === 'leader' && S.leader) renderLeader();
+      else if (h[0] === 'leader' && S.leader && window.AF.leader) await window.AF.leader.route(h.slice(1));
       else await renderRanking();
       window.scrollTo(0, 0);
     } catch (err) {
@@ -259,6 +262,7 @@
     else if (act === 'logout') {
       await sb.auth.signOut();
       S.userId = null; S.board = null; S.leader = false; S.profiles = {}; S.att = {}; S.rounds = {};
+      if (window.AF.leader) window.AF.leader.reset();
       location.hash = '#/ranking'; route();
     }
   });
@@ -293,5 +297,10 @@
   });
   window.addEventListener('hashchange', route);
 
-  route();
+  window.AF = {
+    sb: sb, S: S, app: app, esc: esc, avatar: avatar, initials: initials, fmtShort: fmtShort, fmtLong: fmtLong,
+    todayIso: todayIso, GRADES: GRADES, must: must, outBtn: outBtn, toast: toast, resetData: resetData, leader: null
+  };
+  // Start after every script (including leader.js) has loaded.
+  document.addEventListener('DOMContentLoaded', route);
 })();

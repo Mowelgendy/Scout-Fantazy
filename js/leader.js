@@ -1,0 +1,426 @@
+// Ardents Fantazy: leader dashboard (phase 5).
+// Pages: give points, attendance, equipiers (add/edit), rules.
+// Security is enforced by the database: only the leaders login can write.
+(function () {
+  'use strict';
+
+  var A = window.AF, sb = A.sb, esc = A.esc;
+  var app = A.app;
+
+  var L = fresh();
+  var cur = { name: 'give', arg: null };
+
+  function fresh() {
+    return {
+      rules: null, people: null,
+      sel: {}, ruleId: null, giveDate: A.todayIso(), recent: [],
+      att: null, attDate: A.todayIso(),
+      q: '', grade: 'all', birthdays: [],
+      addRule: false, ruleErr: '',
+      edit: null, busy: false
+    };
+  }
+
+  // ---------- helpers ----------
+  function fmt(n) { return n > 0 ? '+' + n : '−' + Math.abs(n); }
+  function nval(v) { v = (v == null ? '' : String(v)).trim(); return v ? v : null; }
+  function val(id) { var el = document.getElementById(id); return el ? el.value : ''; }
+  function manualRules() { return L.rules.filter(function (r) { return r.active && !r.is_attendance; }); }
+  function activePeople() { return L.people.filter(function (p) { return p.active; }); }
+  function personById(id) { return L.people.find(function (p) { return p.id === id; }); }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function fail(e, msg) { console.error(e); A.toast(msg || 'Could not save. Check your connection and try again.', true); }
+
+  function shell(active, title, inner) {
+    function tab(href, key, label) {
+      return '<a class="ltab" href="' + href + '"' + (active === key ? ' aria-current="page"' : '') + '>' + label + '</a>';
+    }
+    return '<div class="lshell"><aside class="lside">' +
+      '<div class="lhead"><img class="logo" src="assets/ardents.jpg" alt="Ardents Toujours logo">' +
+      '<div class="t"><b>Leader dashboard</b><span>Signed in as Leaders</span></div>' +
+      A.outBtn().replace('class="out"', 'class="out onlym"') + '</div>' +
+      '<nav class="ltabs">' + tab('#/leader', 'give', 'Give points') + tab('#/leader/attendance', 'attendance', 'Attendance') +
+      tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/rules', 'rules', 'Rules') +
+      '<a class="ltab lview" href="#/ranking">View as equipier</a></nav>' +
+      '<div class="lfoot"><img src="assets/hearts.svg" alt="À Coeurs Vaillants logo"><button class="signout" data-act="logout">Sign out</button></div>' +
+      '</aside><main class="lmain"><h1 class="ltitle">' + esc(title) + '</h1><div class="lbody">' + inner + '</div></main></div>';
+  }
+  function put(html) {
+    var y = window.scrollY;
+    app.innerHTML = html;
+    window.scrollTo(0, y);
+  }
+  function av(p, size, font) { return A.avatar(p, size, font); }
+
+  // ---------- data ----------
+  async function loadBase(force) {
+    if (L.rules && L.people && !force) return;
+    var r = await Promise.all([
+      sb.from('rules').select('id,name,points,active,is_attendance').order('id'),
+      sb.from('equipiers').select('id,name,grade,active,photo_path,birth_date,school,phone,bio').order('name')
+    ]);
+    L.rules = A.must(r[0]); L.people = A.must(r[1]);
+  }
+
+  // ---------- GIVE POINTS ----------
+  async function loadGive() {
+    var rows = A.must(await sb.from('awards')
+      .select('id,points,attendance_id,created_at,equipiers(name),rules(name)')
+      .eq('awarded_on', L.giveDate).order('created_at', { ascending: false }).limit(40));
+    L.recent = rows;
+    var m = manualRules();
+    if (!m.some(function (r) { return r.id === L.ruleId; })) L.ruleId = m[0] ? m[0].id : null;
+  }
+  function paintGive() {
+    var rules = manualRules(), rule = rules.find(function (r) { return r.id === L.ruleId; });
+    var people = activePeople();
+    var ids = Object.keys(L.sel).map(Number).filter(function (id) { var p = personById(id); return p && p.active; });
+    var n = ids.length;
+    var chips = rules.map(function (r) {
+      return '<button class="rchip' + (r.points < 0 ? ' neg' : '') + '" data-l="rule" data-v="' + r.id + '" aria-pressed="' + (r.id === L.ruleId) + '"><span>' + esc(r.name) + '</span><i>' + fmt(r.points) + '</i></button>';
+    }).join('') || '<p class="empty" style="padding:8px 0">No active rules. Add one in Rules.</p>';
+    var rows = people.map(function (p) {
+      var on = !!L.sel[p.id];
+      return '<button class="prow" data-l="tog" data-v="' + p.id + '" aria-pressed="' + on + '">' + av(p, 40, 16) +
+        '<span class="nm"><b>' + esc(p.name) + '</b><span>' + esc(p.grade) + '</span></span><span class="cb">' + (on ? '✓' : '') + '</span></button>';
+    }).join('');
+    var cta = !rule ? 'No rule selected' : !n ? 'Select at least one equipier' : 'Give ' + fmt(rule.points) + ' to ' + plural(n, 'equipier', 'equipiers');
+    var names = ids.slice(0, 4).map(function (id) { return personById(id).name; }).join(', ') + (n > 4 ? ' and ' + (n - 4) + ' more' : '');
+    var recent = L.recent.map(function (x) {
+      var who = x.equipiers ? x.equipiers.name : '?', what = x.attendance_id ? 'Attendance' : (x.rules ? x.rules.name : 'Points');
+      return '<div class="lrr"><span class="grow"><b>' + esc(who) + '</b> <span class="mut">' + esc(what) + '</span></span><span class="pts' + (x.points < 0 ? ' neg' : '') + '">' + fmt(x.points) + '</span>' +
+        (x.attendance_id ? '' : '<button class="undo" data-l="undo" data-v="' + x.id + '" aria-label="Undo this award">Undo</button>') + '</div>';
+    }).join('') || '<p class="empty" style="padding:8px 0">Nothing given on this date yet.</p>';
+    var isToday = L.giveDate === A.todayIso();
+    var inner = '<div class="lgive"><div class="lleft">' +
+      '<section class="lsec"><div class="lrow"><h2 class="lh2">1. Rule</h2>' +
+      '<label class="datepill"><span class="sr">Round date</span><input type="date" data-l-input="givedate" value="' + L.giveDate + '"></label></div>' +
+      '<div class="rchips">' + chips + '</div></section>' +
+      '<section class="lsec"><div class="lrow"><h2 class="lh2">2. Equipiers</h2><span class="mut sm">' + n + ' selected</span>' +
+      '<button class="linkbtn sm" data-l="selall" style="padding:0">' + (n === people.length ? 'Clear' : 'Select all') + '</button></div>' +
+      '<div class="pgrid2">' + rows + '</div></section></div>' +
+      '<div class="lbar"><div class="sumhead"><span class="lh2">Ready to give</span>' +
+      (rule ? '<div class="big"><span class="display">' + fmt(rule.points) + '</span><b>' + esc(rule.name) + '</b></div>' : '') +
+      (n ? '<span class="mut sm">to ' + esc(names) + '</span>' : '') + '</div>' +
+      '<button class="lcta" data-l="give"' + (!rule || !n || L.busy ? ' disabled' : '') + '>' + (L.busy ? 'Saving…' : esc(cta)) + '</button>' +
+      '<span class="hint">Round of ' + esc(A.fmtShort(L.giveDate)) + (isToday ? ' (today)' : '') + '. Attendance points are added from the Attendance tab.</span></div>' +
+      '<section class="lrecent lcard"><h2 class="lh2">Given on ' + esc(A.fmtShort(L.giveDate)) + '</h2>' + recent + '</section></div>';
+    put(shell('give', 'Give points', inner));
+  }
+  async function doGive() {
+    var rule = manualRules().find(function (r) { return r.id === L.ruleId; });
+    var ids = Object.keys(L.sel).map(Number).filter(function (id) { var p = personById(id); return p && p.active; });
+    if (!rule || !ids.length || L.busy) return;
+    L.busy = true; paintGive();
+    try {
+      A.must(await sb.from('awards').insert(ids.map(function (id) {
+        return { equipier_id: id, rule_id: rule.id, points: rule.points, awarded_on: L.giveDate };
+      })));
+      A.toast('Gave ' + fmt(rule.points) + ' to ' + plural(ids.length, 'equipier', 'equipiers'));
+      L.sel = {}; A.resetData(); await loadGive();
+    } catch (e) { fail(e); }
+    L.busy = false; paintGive();
+  }
+  async function doUndo(id) {
+    try {
+      A.must(await sb.from('awards').delete().eq('id', id));
+      A.toast('Award removed'); A.resetData(); await loadGive();
+    } catch (e) { fail(e, 'Could not remove it. Try again.'); }
+    paintGive();
+  }
+
+  // ---------- ATTENDANCE ----------
+  async function loadAtt() {
+    var d = L.attDate;
+    var rows = A.must(await sb.from('attendance')
+      .select('id,equipier_id,status,is_late,attendance_private(excuse_reason,late_minutes,late_reason)')
+      .eq('meeting_date', d));
+    var m = {};
+    rows.forEach(function (x) {
+      var p = Array.isArray(x.attendance_private) ? x.attendance_private[0] : x.attendance_private; p = p || {};
+      m[x.equipier_id] = { attId: x.id, status: x.status, late: !!x.is_late, min: p.late_minutes == null ? '' : String(p.late_minutes), why: p.late_reason || '', ex: p.excuse_reason || '' };
+    });
+    L.att = { date: d, rows: m };
+  }
+  function arow(id) {
+    return L.att.rows[id] || (L.att.rows[id] = { attId: null, status: null, late: false, min: '', why: '', ex: '' });
+  }
+  function attCounts() {
+    var c = { present: 0, late: 0, ex: 0, ab: 0 };
+    activePeople().forEach(function (p) {
+      var r = L.att.rows[p.id]; if (!r || !r.status) return;
+      if (r.status === 'present') { c.present++; if (r.late) c.late++; }
+      else if (r.status === 'absent_excused') c.ex++; else c.ab++;
+    });
+    return c;
+  }
+  function paintAtt() {
+    var people = activePeople(), c = attCounts();
+    var rows = people.map(function (p) {
+      var r = arow(p.id), id = p.id;
+      function seg(v, cls, label) { return '<button class="sb ' + cls + '" data-l="status" data-id="' + id + '" data-v="' + v + '" aria-pressed="' + (r.status === v) + '">' + label + '</button>'; }
+      var extra = '';
+      if (r.status === 'present' && r.late) {
+        extra = '<div class="two"><div class="f1"><label class="lbl" for="min' + id + '">Minutes late</label><input class="sm" id="min' + id + '" inputmode="numeric" data-l-input="min" data-id="' + id + '" value="' + esc(r.min) + '"></div>' +
+          '<div class="f2"><label class="lbl" for="why' + id + '">Reason (leaders only)</label><input class="sm" id="why' + id + '" data-l-input="why" data-id="' + id + '" value="' + esc(r.why) + '"></div></div>';
+      } else if (r.status === 'absent_excused') {
+        extra = '<div><label class="lbl" for="ex' + id + '">Excuse reason (leaders only)</label><input class="sm" id="ex' + id + '" data-l-input="ex" data-id="' + id + '" value="' + esc(r.ex) + '"></div>';
+      }
+      return '<div class="arow"><div class="atop">' + av(p, 40, 16) + '<span class="grow"><b>' + esc(p.name) + '</b></span>' +
+        (r.status === 'present' ? '<button class="latechip" data-l="late" data-id="' + id + '" aria-pressed="' + r.late + '">Late</button>' : '') + '</div>' +
+        '<div class="seg3">' + seg('present', 'p', 'Present') + seg('absent_excused', 'e', 'Excused') + seg('absent_unexcused', 'a', 'Absent') + '</div>' + extra + '</div>';
+    }).join('') || '<p class="empty">No active equipiers.</p>';
+    var marked = c.present + c.ex + c.ab;
+    var inner = '<div class="lrow pad"><label class="datepill"><span class="sr">Meeting date</span><input type="date" data-l-input="attdate" value="' + L.attDate + '"></label>' +
+      '<span class="mut sm">' + c.present + ' present · ' + c.late + ' late · ' + c.ex + ' excused · ' + c.ab + ' absent</span></div>' +
+      '<div class="alist">' + rows + '</div>' +
+      '<div class="lbar"><button class="lcta" data-l="saveatt"' + (L.busy ? ' disabled' : '') + '>' + (L.busy ? 'Saving…' : 'Save attendance') + '</button>' +
+      '<span class="hint">' + marked + ' of ' + people.length + ' marked. Present equipiers get the Attendance points automatically.</span></div>';
+    put(shell('attendance', 'Attendance', inner));
+  }
+  async function saveAtt() {
+    if (L.busy) return;
+    var d = L.attDate, up = [], del = [];
+    activePeople().forEach(function (p) {
+      var r = L.att.rows[p.id]; if (!r) return;
+      if (r.status) up.push({ id: p.id, r: r }); else if (r.attId) del.push(p.id);
+    });
+    for (var i = 0; i < up.length; i++) {
+      var q = up[i].r;
+      if (q.status === 'present' && q.late && q.min !== '') {
+        var n = parseInt(q.min, 10);
+        if (!(n >= 1 && n <= 240)) { A.toast('Minutes late must be between 1 and 240.', true); return; }
+      }
+    }
+    L.busy = true; paintAtt();
+    try {
+      if (up.length) {
+        var saved = A.must(await sb.from('attendance').upsert(up.map(function (x) {
+          return { equipier_id: x.id, meeting_date: d, status: x.r.status, is_late: x.r.status === 'present' && x.r.late };
+        }), { onConflict: 'equipier_id,meeting_date' }).select('id,equipier_id'));
+        var idOf = {}; saved.forEach(function (s) { idOf[s.equipier_id] = s.id; });
+        var priv = [], clear = [];
+        up.forEach(function (x) {
+          var r = x.r, late = r.status === 'present' && r.late, ex = r.status === 'absent_excused';
+          var row = { attendance_id: idOf[x.id], excuse_reason: ex ? nval(r.ex) : null, late_minutes: late ? (parseInt(r.min, 10) || null) : null, late_reason: late ? nval(r.why) : null };
+          if (row.excuse_reason || row.late_minutes || row.late_reason) priv.push(row); else clear.push(idOf[x.id]);
+        });
+        if (priv.length) A.must(await sb.from('attendance_private').upsert(priv, { onConflict: 'attendance_id' }));
+        if (clear.length) A.must(await sb.from('attendance_private').delete().in('attendance_id', clear));
+      }
+      if (del.length) A.must(await sb.from('attendance').delete().eq('meeting_date', d).in('equipier_id', del));
+      A.toast('Attendance saved');
+      A.resetData(); await loadAtt();
+    } catch (e) { fail(e); }
+    L.busy = false; paintAtt();
+  }
+
+  // ---------- EQUIPIERS ----------
+  async function loadEquipiers() {
+    L.birthdays = A.must(await sb.from('upcoming_birthdays').select('id,name,next_birthday,days_left,turning').order('days_left').limit(4));
+  }
+  function filteredPeople() {
+    var q = L.q.trim().toLowerCase();
+    return L.people.filter(function (p) {
+      return (L.grade === 'all' || p.grade === L.grade) && (!q || p.name.toLowerCase().indexOf(q) >= 0);
+    }).sort(function (a, b) { return (b.active - a.active) || a.name.localeCompare(b.name); });
+  }
+  function ageOf(iso) {
+    if (!iso) return null;
+    var b = new Date(iso + 'T00:00:00'), t = new Date(), a = t.getFullYear() - b.getFullYear();
+    if (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) a--;
+    return a;
+  }
+  function elistHtml() {
+    var list = filteredPeople();
+    return list.map(function (p) {
+      var a = ageOf(p.birth_date);
+      return '<a class="prow link' + (p.active ? '' : ' off') + '" href="#/leader/equipier/' + p.id + '">' + av(p, 40, 16) +
+        '<span class="nm"><b>' + esc(p.name) + (p.active ? '' : ' (deactivated)') + '</b><span>' + esc(p.grade) + (a != null ? ' · ' + a + ' years' : '') + '</span></span><span class="editlink">Edit</span></a>';
+    }).join('') || '<p class="empty">Nobody matches.</p>';
+  }
+  function paintEquipiers() {
+    var act = activePeople();
+    var tiles = A.GRADES.map(function (g) {
+      var n = act.filter(function (p) { return p.grade === g; }).length;
+      return '<button class="gtile" data-l="grade" data-v="' + esc(g) + '" aria-pressed="' + (L.grade === g) + '"><b class="display">' + n + '</b><span>' + esc(g) + '</span></button>';
+    }).join('');
+    var bd = L.birthdays.map(function (b) {
+      var when = b.days_left === 0 ? '<b class="today">Today</b>' : '<span class="mut">' + esc(A.fmtShort(b.next_birthday)) + ' · in ' + plural(b.days_left, 'day', 'days') + '</span>';
+      return '<div class="bdrow"><span><b>' + esc(b.name) + '</b> turns ' + b.turning + '</span>' + when + '</div>';
+    }).join('') || '<p class="empty" style="padding:4px 0">No birthdays to show.</p>';
+    var inner = '<div class="searchrow"><label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6B5E55" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>' +
+      '<input data-l-input="q" aria-label="Search equipiers" placeholder="Search by name" value="' + esc(L.q) + '"></label>' +
+      '<a class="addbtn" href="#/leader/equipier/new"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</a></div>' +
+      (L.grade !== 'all' ? '<div class="filterbar"><span>Showing <b>' + esc(L.grade) + '</b></span><button class="linkbtn sm" data-l="grade" data-v="all" style="padding:0">Show everyone</button></div>' : '') +
+      '<div class="elist" id="elist">' + elistHtml() + '</div>' +
+      '<div class="lcard"><h2 class="lh2">Upcoming birthdays</h2>' + bd + '</div>' +
+      '<div class="lcard flat"><h2 class="lh2">Equipiers by grade</h2><div class="gtiles">' + tiles + '</div><span class="mut sm">Tap a grade to list its equipiers.</span></div>';
+    put(shell('equipiers', 'Equipiers', inner));
+  }
+
+  // ---------- EDIT / ADD EQUIPIER ----------
+  async function loadEdit(arg) {
+    var id = arg === 'new' ? null : Number(arg);
+    var p = id ? personById(id) : null;
+    L.edit = { id: id, p: p || {}, priv: {}, confirm: false, missing: !!id && !p };
+    if (id && p) {
+      L.edit.priv = A.must(await sb.from('equipier_private').select('father_phone,mother_phone,food_allergies,medicine').eq('equipier_id', id).maybeSingle()) || {};
+    }
+  }
+  function fld(id, label, value, attrs, note) {
+    return '<div class="field"><label for="' + id + '">' + label + '</label><input id="' + id + '" value="' + esc(value) + '" ' + (attrs || '') + '>' + (note || '') + '</div>';
+  }
+  function paintEdit() {
+    var E = L.edit;
+    if (E.missing) { put(shell('equipiers', 'Edit equipier', '<p class="empty">Equipier not found.</p><a class="back" href="#/leader/equipiers">Back to equipiers</a>')); return; }
+    var p = E.p, pr = E.priv, isNew = !E.id;
+    var gopts = A.GRADES.map(function (g) { return '<option' + (p.grade === g ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('');
+    var inner = '<a class="back dark" href="#/leader/equipiers">← Equipiers</a><div class="lform">' +
+      '<div class="photorow">' + (isNew ? '<div class="av" style="width:88px;height:88px;background:#F2C28C;color:#1A1411;font-size:34px">+</div>' : av(p, 88, 34)) +
+      '<div class="ph"><button class="lbtn" disabled>Change photo</button><span class="mut sm">Photo upload comes in the next step.</span></div></div>' +
+      fld('f-name', 'Name', p.name || '', 'autocomplete="off"') +
+      '<div class="two"><div class="f1">' + fld('f-bd', 'Birth date', p.birth_date || '', 'type="date"') + '</div>' +
+      '<div class="f1"><div class="field"><label for="f-gr">Grade</label><select id="f-gr">' + (p.grade ? '' : '<option value="" selected>Choose…</option>') + gopts + '</select></div></div></div>' +
+      fld('f-sc', 'School', p.school || '', '') +
+      fld('f-ph', 'Equipier\'s own phone <span class="mut">(public)</span>', p.phone || '', 'inputmode="tel"') +
+      '<div class="field"><label for="f-bio">Description <span class="mut">(public)</span></label><textarea id="f-bio" rows="2">' + esc(p.bio || '') + '</textarea></div>' +
+      '<div class="privbox"><div class="privhead"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A63628" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><h2 class="lh2" style="color:#A63628">Leaders only</h2></div>' +
+      fld('f-fa', 'Father\'s phone', pr.father_phone || '', 'inputmode="tel"') + fld('f-mo', 'Mother\'s phone', pr.mother_phone || '', 'inputmode="tel"') +
+      fld('f-al', 'Food allergies', pr.food_allergies || '', '') + fld('f-me', 'Medicine', pr.medicine || '', 'placeholder="None"') +
+      '<span class="mut sm">Equipiers never see these four fields.</span></div>' +
+      '<div class="formbar"><button class="lcta" data-l="saveeq"' + (L.busy ? ' disabled' : '') + '>' + (L.busy ? 'Saving…' : (isNew ? 'Add equipier' : 'Save changes')) + '</button>' +
+      (isNew ? '' : '<button class="dangerbtn" data-l="deact">' + (E.confirm ? 'Tap again to confirm' : (p.active ? 'Deactivate this equipier' : 'Reactivate this equipier')) + '</button>') +
+      '</div></div>';
+    put(shell('equipiers', isNew ? 'Add equipier' : 'Edit equipier', inner));
+  }
+  async function saveEquipier() {
+    var E = L.edit; if (L.busy) return;
+    var name = val('f-name').trim(), grade = val('f-gr');
+    if (!name) { A.toast('Please enter a name.', true); return; }
+    if (!grade) { A.toast('Please choose a grade.', true); return; }
+    var payload = { name: name, birth_date: nval(val('f-bd')), school: nval(val('f-sc')), grade: grade, phone: nval(val('f-ph')), bio: nval(val('f-bio')) };
+    var priv = { father_phone: nval(val('f-fa')), mother_phone: nval(val('f-mo')), food_allergies: nval(val('f-al')), medicine: nval(val('f-me')) };
+    L.busy = true; paintEdit();
+    try {
+      var id = E.id;
+      if (id) A.must(await sb.from('equipiers').update(payload).eq('id', id));
+      else id = A.must(await sb.from('equipiers').insert(payload).select('id').single()).id;
+      priv.equipier_id = id;
+      A.must(await sb.from('equipier_private').upsert(priv, { onConflict: 'equipier_id' }));
+      await loadBase(true); A.resetData();
+      A.toast(E.id ? 'Changes saved' : 'Equipier added');
+      L.busy = false; location.hash = '#/leader/equipiers';
+      return;
+    } catch (e) { fail(e); }
+    L.busy = false; paintEdit();
+  }
+  async function toggleActive() {
+    var E = L.edit; if (!E.confirm) { E.confirm = true; paintEdit(); return; }
+    try {
+      A.must(await sb.from('equipiers').update({ active: !E.p.active }).eq('id', E.id));
+      await loadBase(true); A.resetData();
+      A.toast(E.p.active ? 'Equipier deactivated' : 'Equipier reactivated');
+      location.hash = '#/leader/equipiers';
+    } catch (e) { E.confirm = false; fail(e); paintEdit(); }
+  }
+
+  // ---------- RULES ----------
+  function paintRules() {
+    var rows = L.rules.slice().sort(function (a, b) { return (b.is_attendance - a.is_attendance) || (a.id - b.id); }).map(function (r) {
+      return '<div class="rule' + (r.is_attendance ? ' auto' : '') + (r.active ? '' : ' off') + '">' +
+        '<div class="rtop"><div class="rname"><b>' + esc(r.name) + '</b><span class="mut sm">' + (r.is_attendance ? 'Automatic: given to every present equipier' : (r.active ? 'Active' : 'Off')) + '</span></div>' +
+        '<button class="sw" role="switch" aria-checked="' + r.active + '" aria-label="' + esc(r.name) + ' active" data-l="rsw" data-id="' + r.id + '"><span></span></button></div>' +
+        '<div class="rctl"><button class="step" data-l="rpts" data-id="' + r.id + '" data-v="-1" aria-label="Decrease points">−</button>' +
+        '<span class="val' + (r.points < 0 ? ' neg' : '') + '">' + fmt(r.points) + '</span>' +
+        '<button class="step" data-l="rpts" data-id="' + r.id + '" data-v="1" aria-label="Increase points">+</button><span class="mut sm">points</span></div></div>';
+    }).join('');
+    var add = L.addRule
+      ? '<div class="rule addbox"><div class="field"><label for="r-name">Rule name</label><input id="r-name" autocomplete="off"></div>' +
+        '<div class="field"><label for="r-pts">Points (−50 to 50)</label><input id="r-pts" inputmode="numeric" value="1"></div>' +
+        (L.ruleErr ? '<p class="err">' + esc(L.ruleErr) + '</p>' : '') +
+        '<div class="two"><button class="lbtn" data-l="raddcancel">Cancel</button><button class="lcta slim" data-l="raddsave">Add rule</button></div></div>'
+      : '';
+    var inner = '<p class="rnote">These are the rules leaders can give. Changing a value only affects points given from now on. Points already given stay as they were.</p>' +
+      '<div class="rules">' + rows + add + '</div>' +
+      '<div class="lbar"><button class="lcta accent" data-l="raddopen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a rule</button>' +
+      '<span class="hint">Turn a rule off to hide it from Give points. Nothing is deleted.</span></div>';
+    put(shell('rules', 'Rules', inner));
+  }
+  async function updRule(id, patch) {
+    var r = L.rules.find(function (x) { return x.id === id; }); if (!r) return;
+    var old = Object.assign({}, r); Object.assign(r, patch); paintRules();
+    try { A.must(await sb.from('rules').update(patch).eq('id', id)); }
+    catch (e) { Object.assign(r, old); fail(e); paintRules(); }
+  }
+  async function addRule() {
+    var name = val('r-name').trim(), pts = parseInt(val('r-pts'), 10);
+    if (!name) { L.ruleErr = 'Please enter a name.'; paintRules(); return; }
+    if (!(pts >= -50 && pts <= 50)) { L.ruleErr = 'Points must be between −50 and 50.'; paintRules(); return; }
+    try {
+      A.must(await sb.from('rules').insert({ name: name, points: pts }));
+      L.addRule = false; L.ruleErr = ''; await loadBase(true); A.toast('Rule added'); paintRules();
+    } catch (e) { fail(e); }
+  }
+
+  // ---------- routing ----------
+  var painters = { give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules };
+  async function route(parts) {
+    var p = parts[0] || 'give';
+    cur = { name: p, arg: parts[1] || null };
+    await loadBase();
+    if (p === 'attendance') { await loadAtt(); }
+    else if (p === 'equipiers') { await loadEquipiers(); }
+    else if (p === 'equipier') { await loadEdit(parts[1]); }
+    else if (p === 'rules') { /* data already loaded */ }
+    else { cur.name = 'give'; await loadGive(); }
+    (painters[cur.name] || paintGive)();
+    if (cur.name !== 'give' || true) window.scrollTo(0, 0);
+  }
+  function reset() { L = fresh(); }
+
+  // ---------- events ----------
+  app.addEventListener('click', async function (ev) {
+    var t = ev.target.closest('[data-l]'); if (!t) return;
+    var act = t.getAttribute('data-l'), v = t.getAttribute('data-v'), id = Number(t.getAttribute('data-id'));
+    if (act === 'rule') { L.ruleId = Number(v); paintGive(); }
+    else if (act === 'tog') { var k = Number(v); if (L.sel[k]) delete L.sel[k]; else L.sel[k] = true; paintGive(); }
+    else if (act === 'selall') {
+      var all = activePeople(); if (Object.keys(L.sel).length === all.length) L.sel = {}; else { L.sel = {}; all.forEach(function (p) { L.sel[p.id] = true; }); }
+      paintGive();
+    }
+    else if (act === 'give') doGive();
+    else if (act === 'undo') doUndo(Number(v));
+    else if (act === 'status') { var r = arow(id); r.status = r.status === v ? null : v; if (r.status !== 'present') r.late = false; paintAtt(); }
+    else if (act === 'late') { var q = arow(id); q.late = !q.late; paintAtt(); }
+    else if (act === 'saveatt') saveAtt();
+    else if (act === 'grade') { L.grade = (L.grade === v && v !== 'all') ? 'all' : v; paintEquipiers(); }
+    else if (act === 'saveeq') saveEquipier();
+    else if (act === 'deact') toggleActive();
+    else if (act === 'rsw') { var rr = L.rules.find(function (x) { return x.id === id; }); if (rr) updRule(id, { active: !rr.active }); }
+    else if (act === 'rpts') {
+      var r2 = L.rules.find(function (x) { return x.id === id; });
+      if (r2) { var np = Math.max(-50, Math.min(50, r2.points + Number(v))); if (np !== r2.points) updRule(id, { points: np }); }
+    }
+    else if (act === 'raddopen') { L.addRule = true; L.ruleErr = ''; paintRules(); var el = document.getElementById('r-name'); if (el) el.focus(); }
+    else if (act === 'raddcancel') { L.addRule = false; L.ruleErr = ''; paintRules(); }
+    else if (act === 'raddsave') addRule();
+  });
+  app.addEventListener('input', function (ev) {
+    var t = ev.target, k = t.getAttribute && t.getAttribute('data-l-input'); if (!k) return;
+    var id = Number(t.getAttribute('data-id'));
+    if (k === 'q') { L.q = t.value; var el = document.getElementById('elist'); if (el) el.innerHTML = elistHtml(); }
+    else if (k === 'min') arow(id).min = t.value;
+    else if (k === 'why') arow(id).why = t.value;
+    else if (k === 'ex') arow(id).ex = t.value;
+  });
+  app.addEventListener('change', async function (ev) {
+    var t = ev.target, k = t.getAttribute && t.getAttribute('data-l-input'); if (!k || !t.value) return;
+    try {
+      if (k === 'givedate') { L.giveDate = t.value; L.sel = {}; await loadGive(); paintGive(); }
+      else if (k === 'attdate') { L.attDate = t.value; await loadAtt(); paintAtt(); }
+    } catch (e) { fail(e, 'Could not load that date.'); }
+  });
+
+  A.leader = { route: route, reset: reset };
+})();
