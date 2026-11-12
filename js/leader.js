@@ -60,6 +60,7 @@
       sb.from('equipiers').select('id,name,grade,active,photo_path,birth_date,school,phone,bio').order('name')
     ]);
     L.rules = A.must(r[0]); L.people = A.must(r[1]);
+    await A.signPhotos(L.people.map(function (p) { return p.photo_path; }));
   }
 
   // ---------- GIVE POINTS ----------
@@ -259,6 +260,70 @@
     put(shell('equipiers', 'Equipiers', inner));
   }
 
+
+  // ---------- PHOTOS ----------
+  function photoRowHtml() {
+    var E = L.edit, p = E.p, has = !!(E.preview || (p.photo_path && A.photoUrl(p)));
+    var pic = E.preview
+      ? '<div class="av" style="width:88px;height:88px;background:#1A1411"><img src="' + esc(E.preview) + '" alt=""></div>'
+      : (E.id ? av(p, 88, 34) : '<div class="av" style="width:88px;height:88px;background:#F2C28C;color:#1A1411;font-size:34px">+</div>');
+    var dis = E.photoBusy ? ' disabled' : '';
+    return pic + '<div class="ph"><div class="two" style="gap:8px">' +
+      '<button class="lbtn" data-l="photo-cam"' + dis + '>Take photo</button><button class="lbtn" data-l="photo-pick"' + dis + '>Choose photo</button></div>' +
+      (has && E.id ? '<button class="linkbtn sm" style="padding:0;min-height:36px;text-align:left;color:#A63628" data-l="photo-del"' + dis + '>Remove photo</button>' : '') +
+      '<span class="mut sm">' + (E.photoBusy ? 'Uploading…' : 'Photos are shrunk to a small square and visible to everyone in the app.') + '</span>' +
+      '<input type="file" id="ph-cam" accept="image/*" capture="user" hidden><input type="file" id="ph-pick" accept="image/*" hidden></div>';
+  }
+  function repaintPhoto() { var el = document.getElementById('photorow'); if (el) el.innerHTML = photoRowHtml(); }
+  async function shrink(file) {
+    var bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch (e) {
+      bmp = await new Promise(function (ok, no) {
+        var im = new Image(), u = URL.createObjectURL(file);
+        im.onload = function () { ok(im); }; im.onerror = function () { no(new Error('unreadable image')); }; im.src = u;
+      });
+    }
+    var w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight, side = Math.min(w, h), size = Math.min(480, side);
+    var c = document.createElement('canvas'); c.width = c.height = size;
+    c.getContext('2d').drawImage(bmp, (w - side) / 2, (h - side) / 2, side, side, 0, 0, size, size);
+    return await new Promise(function (ok, no) { c.toBlob(function (b) { b ? ok(b) : no(new Error('encode failed')); }, 'image/jpeg', 0.85); });
+  }
+  async function storePhoto(id, blob) {
+    var path = id + '-' + Date.now() + '.jpg';
+    var up = await sb.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+    if (up.error) throw up.error;
+    return path;
+  }
+  async function dropPhoto(path) { if (path) { try { await sb.storage.from('photos').remove([path]); } catch (e) { console.error(e); } } }
+  async function onPhotoFile(file) {
+    var E = L.edit; if (!file || !E || E.photoBusy) return;
+    E.photoBusy = true; repaintPhoto();
+    try {
+      var blob = await shrink(file);
+      if (!E.id) { // new equipier: keep it until the equipier is saved
+        E.pending = blob; if (E.preview) URL.revokeObjectURL(E.preview); E.preview = URL.createObjectURL(blob);
+      } else {
+        var old = E.p.photo_path, path = await storePhoto(E.id, blob);
+        A.must(await sb.from('equipiers').update({ photo_path: path }).eq('id', E.id));
+        E.p.photo_path = path; var mine = personById(E.id); if (mine) mine.photo_path = path;
+        await A.signPhotos([path]); await dropPhoto(old); A.resetData(); A.toast('Photo saved');
+      }
+    } catch (e) { fail(e, 'Could not upload the photo. Try again.'); }
+    E.photoBusy = false; repaintPhoto();
+  }
+  async function removePhoto() {
+    var E = L.edit; if (!E || !E.id || E.photoBusy) return;
+    E.photoBusy = true; repaintPhoto();
+    try {
+      var old = E.p.photo_path;
+      A.must(await sb.from('equipiers').update({ photo_path: null }).eq('id', E.id));
+      E.p.photo_path = null; var mine = personById(E.id); if (mine) mine.photo_path = null;
+      await dropPhoto(old); A.resetData(); A.toast('Photo removed');
+    } catch (e) { fail(e); }
+    E.photoBusy = false; repaintPhoto();
+  }
+
   // ---------- EDIT / ADD EQUIPIER ----------
   async function loadEdit(arg) {
     var id = arg === 'new' ? null : Number(arg);
@@ -277,8 +342,7 @@
     var p = E.p, pr = E.priv, isNew = !E.id;
     var gopts = A.GRADES.map(function (g) { return '<option' + (p.grade === g ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('');
     var inner = '<a class="back dark" href="#/leader/equipiers">← Equipiers</a><div class="lform">' +
-      '<div class="photorow">' + (isNew ? '<div class="av" style="width:88px;height:88px;background:#F2C28C;color:#1A1411;font-size:34px">+</div>' : av(p, 88, 34)) +
-      '<div class="ph"><button class="lbtn" disabled>Change photo</button><span class="mut sm">Photo upload comes in the next step.</span></div></div>' +
+      '<div class="photorow" id="photorow">' + photoRowHtml() + '</div>' +
       fld('f-name', 'Name', p.name || '', 'autocomplete="off"') +
       '<div class="two"><div class="f1">' + fld('f-bd', 'Birth date', p.birth_date || '', 'type="date"') + '</div>' +
       '<div class="f1"><div class="field"><label for="f-gr">Grade</label><select id="f-gr">' + (p.grade ? '' : '<option value="" selected>Choose…</option>') + gopts + '</select></div></div></div>' +
@@ -306,6 +370,13 @@
       var id = E.id;
       if (id) A.must(await sb.from('equipiers').update(payload).eq('id', id));
       else id = A.must(await sb.from('equipiers').insert(payload).select('id').single()).id;
+      if (E.pending) {
+        try {
+          var np = await storePhoto(id, E.pending);
+          A.must(await sb.from('equipiers').update({ photo_path: np }).eq('id', id));
+        } catch (pe) { console.error(pe); A.toast('Equipier saved, but the photo failed. Open Edit to retry.', true); }
+        E.pending = null;
+      }
       priv.equipier_id = id;
       A.must(await sb.from('equipier_private').upsert(priv, { onConflict: 'equipier_id' }));
       await loadBase(true); A.resetData();
@@ -418,6 +489,9 @@
     else if (act === 'raddopen') { L.addRule = true; L.ruleErr = ''; paintRules(); var el = document.getElementById('r-name'); if (el) el.focus(); }
     else if (act === 'raddcancel') { L.addRule = false; L.ruleErr = ''; paintRules(); }
     else if (act === 'raddsave') addRule();
+    else if (act === 'photo-cam') { var c1 = document.getElementById('ph-cam'); if (c1) c1.click(); }
+    else if (act === 'photo-pick') { var c2 = document.getElementById('ph-pick'); if (c2) c2.click(); }
+    else if (act === 'photo-del') removePhoto();
     else if (act === 'rdel') delRule(id);
   });
   app.addEventListener('input', function (ev) {
@@ -429,6 +503,7 @@
     else if (k === 'ex') arow(id).ex = t.value;
   });
   app.addEventListener('change', async function (ev) {
+    if (ev.target.id === 'ph-cam' || ev.target.id === 'ph-pick') { var f = ev.target.files && ev.target.files[0]; ev.target.value = ''; onPhotoFile(f); return; }
     var t = ev.target, k = t.getAttribute && t.getAttribute('data-l-input'); if (!k || !t.value) return;
     try {
       if (k === 'givedate') { L.giveDate = t.value; L.sel = {}; await loadGive(); paintGive(); }

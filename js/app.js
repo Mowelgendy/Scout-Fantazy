@@ -19,7 +19,8 @@
     dates: [],              // round dates, newest first
     rounds: {},             // date -> { equipier_id: points }
     mode: 'round', date: null, grade: 'all',
-    loginMode: 'equipier', loginErr: ''
+    loginMode: 'equipier', loginErr: '',
+    photoUrls: {}           // photo_path -> signed url
   };
 
   // ---------- helpers ----------
@@ -33,7 +34,16 @@
     var t = w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2);
     return t.toUpperCase();
   }
-  function photoUrl(e) { return null; } // phase 6: signed URL from the private photo bucket
+  function photoUrl(e) { return (e && e.photo_path && S.photoUrls[e.photo_path]) || null; }
+  // Photos are in a private bucket: ask for short-lived signed links (6 hours).
+  async function signPhotos(paths) {
+    var need = paths.filter(function (p, i) { return p && !S.photoUrls[p] && paths.indexOf(p) === i; });
+    if (!need.length) return;
+    try {
+      var res = await sb.storage.from('photos').createSignedUrls(need, 21600);
+      (res.data || []).forEach(function (x) { if (x.signedUrl) S.photoUrls[x.path] = x.signedUrl; });
+    } catch (e) { console.error(e); }
+  }
   function avatar(e, size, font, big) {
     var c = PALETTE[(e.id || 0) % PALETTE.length];
     var url = photoUrl(e);
@@ -82,6 +92,7 @@
     must(r[2]).forEach(function (a) { S.att[a.equipier_id] = a; });
     S.dates = must(r[3]).map(function (d) { return d.awarded_on; });
     if (!S.date || S.dates.indexOf(S.date) < 0) S.date = S.dates[0] || null;
+    await signPhotos(S.board.map(function (b) { return b.photo_path; }));
   }
   async function loadRound(date) {
     if (!date || S.rounds[date]) return;
@@ -262,7 +273,7 @@
     else if (act === 'logout') {
       try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { console.error(e); }
       try { Object.keys(localStorage).filter(function (k) { return /^sb-.*-auth-token/.test(k); }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
-      S.userId = null; S.board = null; S.leader = false; S.profiles = {}; S.att = {}; S.rounds = {};
+      S.userId = null; S.board = null; S.leader = false; S.profiles = {}; S.att = {}; S.rounds = {}; S.photoUrls = {};
       try { if (window.AF.leader) window.AF.leader.reset(); } catch (e) {}
       location.hash = '#/ranking'; route();
     }
@@ -300,7 +311,7 @@
 
   window.AF = {
     sb: sb, S: S, app: app, esc: esc, avatar: avatar, initials: initials, fmtShort: fmtShort, fmtLong: fmtLong,
-    todayIso: todayIso, GRADES: GRADES, must: must, outBtn: outBtn, toast: toast, resetData: resetData, leader: null
+    todayIso: todayIso, GRADES: GRADES, must: must, signPhotos: signPhotos, photoUrl: photoUrl, outBtn: outBtn, toast: toast, resetData: resetData, leader: null
   };
   // Start after every script (including leader.js) has loaded.
   document.addEventListener('DOMContentLoaded', route);
