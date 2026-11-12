@@ -309,8 +309,35 @@
         E.p.photo_path = path; var mine = personById(E.id); if (mine) mine.photo_path = path;
         await A.signPhotos([path]); await dropPhoto(old); A.resetData(); A.toast('Photo saved');
       }
-    } catch (e) { fail(e, 'Could not upload the photo. Try again.'); }
+    } catch (e) { fail(e, 'Could not upload the photo: ' + (e && e.message ? e.message : e)); }
     E.photoBusy = false; repaintPhoto();
+  }
+
+  // Webcam capture for computers (phones use the camera through the file input).
+  var camStream = null;
+  function closeCam() {
+    if (camStream) { camStream.getTracks().forEach(function (t) { t.stop(); }); camStream = null; }
+    var o = document.getElementById('camov'); if (o) o.remove();
+  }
+  async function openCam() {
+    var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (coarse || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { var c = document.getElementById('ph-cam'); if (c) c.click(); return; }
+    try { camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false }); }
+    catch (e) { A.toast('Could not open the camera. Allow camera access for this site, or use Choose photo.', true); return; }
+    var o = document.createElement('div'); o.id = 'camov';
+    o.innerHTML = '<div class="camcard"><video id="camv" autoplay playsinline muted></video><div class="two"><button class="lbtn" data-l="cam-cancel">Cancel</button><button class="lcta slim" data-l="cam-snap">Take photo</button></div></div>';
+    o.addEventListener('click', function (ev) {
+      var t = ev.target.closest('[data-l]'); if (!t) return;
+      if (t.getAttribute('data-l') === 'cam-cancel') closeCam(); else if (t.getAttribute('data-l') === 'cam-snap') snapCam();
+    });
+    document.body.appendChild(o);
+    document.getElementById('camv').srcObject = camStream;
+  }
+  async function snapCam() {
+    var v = document.getElementById('camv'); if (!v || !v.videoWidth) return;
+    var c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+    var blob = await new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', 0.92); });
+    closeCam(); if (blob) onPhotoFile(blob);
   }
   async function removePhoto() {
     var E = L.edit; if (!E || !E.id || E.photoBusy) return;
@@ -451,6 +478,7 @@
   var painters = { give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules };
   async function route(parts) {
     var p = parts[0] || 'give';
+    closeCam();
     cur = { name: p, arg: parts[1] || null };
     await loadBase();
     if (p === 'attendance') { await loadAtt(); }
@@ -489,7 +517,7 @@
     else if (act === 'raddopen') { L.addRule = true; L.ruleErr = ''; paintRules(); var el = document.getElementById('r-name'); if (el) el.focus(); }
     else if (act === 'raddcancel') { L.addRule = false; L.ruleErr = ''; paintRules(); }
     else if (act === 'raddsave') addRule();
-    else if (act === 'photo-cam') { var c1 = document.getElementById('ph-cam'); if (c1) c1.click(); }
+    else if (act === 'photo-cam') openCam();
     else if (act === 'photo-pick') { var c2 = document.getElementById('ph-pick'); if (c2) c2.click(); }
     else if (act === 'photo-del') removePhoto();
     else if (act === 'rdel') delRule(id);
