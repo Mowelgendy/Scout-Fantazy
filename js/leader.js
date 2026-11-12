@@ -357,7 +357,7 @@
     var p = id ? personById(id) : null;
     L.edit = { id: id, p: p || {}, priv: {}, confirm: false, missing: !!id && !p };
     if (id && p) {
-      L.edit.priv = A.must(await sb.from('equipier_private').select('father_phone,mother_phone,food_allergies,medicine').eq('equipier_id', id).maybeSingle()) || {};
+      L.edit.priv = A.must(await sb.from('equipier_private').select('father_phone,mother_phone,food_allergies,medicine,notes').eq('equipier_id', id).maybeSingle()) || {};
     }
   }
   function fld(id, label, value, attrs, note) {
@@ -379,7 +379,8 @@
       '<div class="privbox"><div class="privhead"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A63628" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><h2 class="lh2" style="color:#A63628">Leaders only</h2></div>' +
       fld('f-fa', 'Father\'s phone', pr.father_phone || '', 'inputmode="tel"') + fld('f-mo', 'Mother\'s phone', pr.mother_phone || '', 'inputmode="tel"') +
       fld('f-al', 'Food allergies', pr.food_allergies || '', '') + fld('f-me', 'Medicine', pr.medicine || '', 'placeholder="None"') +
-      '<span class="mut sm">Equipiers never see these four fields.</span></div>' +
+      '<div class="field"><label for="f-no">Leader note</label><textarea id="f-no" rows="4" placeholder="Anything worth remembering about this equipier">' + esc(pr.notes || '') + '</textarea></div>' +
+      '<span class="mut sm">Equipiers never see these fields.</span></div>' +
       '<div class="formbar"><button class="lcta" data-l="saveeq"' + (L.busy ? ' disabled' : '') + '>' + (L.busy ? 'Saving…' : (isNew ? 'Add equipier' : 'Save changes')) + '</button>' +
       (isNew ? '' : '<button class="dangerbtn" data-l="deact">' + (E.confirm ? 'Tap again to confirm' : (p.active ? 'Deactivate this equipier' : 'Reactivate this equipier')) + '</button>') +
       '</div></div>';
@@ -391,7 +392,7 @@
     if (!name) { A.toast('Please enter a name.', true); return; }
     if (!grade) { A.toast('Please choose a grade.', true); return; }
     var payload = { name: name, birth_date: nval(val('f-bd')), school: nval(val('f-sc')), grade: grade, phone: nval(val('f-ph')), bio: nval(val('f-bio')) };
-    var priv = { father_phone: nval(val('f-fa')), mother_phone: nval(val('f-mo')), food_allergies: nval(val('f-al')), medicine: nval(val('f-me')) };
+    var priv = { father_phone: nval(val('f-fa')), mother_phone: nval(val('f-mo')), food_allergies: nval(val('f-al')), medicine: nval(val('f-me')), notes: nval(val('f-no')) };
     L.busy = true; paintEdit();
     try {
       var id = E.id;
@@ -477,7 +478,7 @@
 
   // ---------- DATA EXPORT: CSV + printable data sheet ----------
   async function loadPrivate() {
-    var rows = A.must(await sb.from('equipier_private').select('equipier_id,father_phone,mother_phone,food_allergies,medicine'));
+    var rows = A.must(await sb.from('equipier_private').select('equipier_id,father_phone,mother_phone,food_allergies,medicine,notes'));
     var m = {}; rows.forEach(function (r) { m[r.equipier_id] = r; });
     L.priv = m;
   }
@@ -493,11 +494,11 @@
     return '"' + v.replace(/"/g, '""') + '"';
   }
   function downloadCsv() {
-    var head = ['Name', 'Grade', 'Birth date', 'Age', 'School', 'Own phone', 'Father phone', 'Mother phone', 'Food allergies', 'Medicine', 'Active'];
+    var head = ['Name', 'Grade', 'Birth date', 'Age', 'School', 'Own phone', 'Father phone', 'Mother phone', 'Food allergies', 'Medicine', 'Leader note', 'Active'];
     var lines = [head.map(csvCell).join(',')];
     safetyRows(false).forEach(function (p) {
       var q = L.priv[p.id] || {};
-      lines.push([p.name, p.grade, p.birth_date, ageOf(p.birth_date), p.school, p.phone, q.father_phone, q.mother_phone, q.food_allergies, q.medicine, p.active ? 'yes' : 'no'].map(csvCell).join(','));
+      lines.push([p.name, p.grade, p.birth_date, ageOf(p.birth_date), p.school, p.phone, q.father_phone, q.mother_phone, q.food_allergies, q.medicine, q.notes, p.active ? 'yes' : 'no'].map(csvCell).join(','));
     });
     var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ardents-equipiers-' + A.todayIso() + '.csv';
