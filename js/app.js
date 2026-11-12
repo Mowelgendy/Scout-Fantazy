@@ -260,9 +260,10 @@
     else if (act === 'grade') { S.grade = v; route(); }
     else if (act === 'retry') { S.board = null; route(); }
     else if (act === 'logout') {
-      await sb.auth.signOut();
+      try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { console.error(e); }
+      try { Object.keys(localStorage).filter(function (k) { return /^sb-.*-auth-token/.test(k); }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
       S.userId = null; S.board = null; S.leader = false; S.profiles = {}; S.att = {}; S.rounds = {};
-      if (window.AF.leader) window.AF.leader.reset();
+      try { if (window.AF.leader) window.AF.leader.reset(); } catch (e) {}
       location.hash = '#/ranking'; route();
     }
   });
