@@ -40,7 +40,7 @@
       '<div class="t"><b>Leader dashboard</b><span>Signed in as Leaders</span></div>' +
       A.outBtn().replace('class="out"', 'class="out onlym"') + '</div>' +
       '<nav class="ltabs">' + tab('#/leader', 'give', 'Give points') + tab('#/leader/attendance', 'attendance', 'Attendance') +
-      tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/rules', 'rules', 'Rules') +
+      tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/rules', 'rules', 'Rules') + tab('#/leader/safety', 'safety', 'Safety') +
       '<a class="ltab lview" href="#/ranking">View as equipier</a></nav>' +
       '<div class="lfoot"><img src="assets/hearts.svg" alt="À Coeurs Vaillants logo"><button class="signout" data-act="logout">Sign out</button></div>' +
       '</aside><main class="lmain"><h1 class="ltitle">' + esc(title) + '</h1><div class="lbody">' + inner + '</div></main></div>';
@@ -474,8 +474,64 @@
     } catch (e) { fail(e); }
   }
 
+
+  // ---------- SAFETY: CSV export + printable emergency sheet ----------
+  async function loadPrivate() {
+    var rows = A.must(await sb.from('equipier_private').select('equipier_id,father_phone,mother_phone,food_allergies,medicine'));
+    var m = {}; rows.forEach(function (r) { m[r.equipier_id] = r; });
+    L.priv = m;
+  }
+  function gradeRank(g) { var i = A.GRADES.indexOf(g); return i < 0 ? 99 : i; }
+  function safetyRows(onlyActive) {
+    return L.people.filter(function (p) { return !onlyActive || p.active; }).sort(function (a, b) {
+      return (gradeRank(a.grade) - gradeRank(b.grade)) || a.name.localeCompare(b.name);
+    });
+  }
+  function csvCell(v) {
+    v = v == null ? '' : String(v);
+    if (/^[=@\t\r]/.test(v) || (/^[+\-]/.test(v) && !/^[+\-]?[\d\s()\-]+$/.test(v))) v = "'" + v;
+    return '"' + v.replace(/"/g, '""') + '"';
+  }
+  function downloadCsv() {
+    var head = ['Name', 'Grade', 'Birth date', 'Age', 'School', 'Own phone', 'Father phone', 'Mother phone', 'Food allergies', 'Medicine', 'Active'];
+    var lines = [head.map(csvCell).join(',')];
+    safetyRows(false).forEach(function (p) {
+      var q = L.priv[p.id] || {};
+      lines.push([p.name, p.grade, p.birth_date, ageOf(p.birth_date), p.school, p.phone, q.father_phone, q.mother_phone, q.food_allergies, q.medicine, p.active ? 'yes' : 'no'].map(csvCell).join(','));
+    });
+    var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ardents-equipiers-' + A.todayIso() + '.csv';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    A.toast('CSV downloaded');
+  }
+  function paintSafety() {
+    var n = L.people.filter(function (p) { return p.active; }).length;
+    var inner = '<div class="lcard"><h2 class="lh2">Emergency sheet</h2>' +
+      '<p class="rnote">One page for camps and trips: every active equipier with age, parent phones, food allergies and medicine. Allergies and medicine are highlighted.</p>' +
+      '<a class="lcta accent" href="#/leader/emergency" style="text-decoration:none">Open the printable sheet</a></div>' +
+      '<div class="lcard"><h2 class="lh2">Download as spreadsheet</h2>' +
+      '<p class="rnote">A CSV file with all ' + L.people.length + ' equipiers (' + n + ' active), including the leaders-only fields. It opens in Excel or Google Sheets.</p>' +
+      '<button class="lcta" data-l="csv">Download CSV</button></div>' +
+      '<p class="rnote" style="padding-bottom:20px">These contain private information. Keep printed sheets with a leader and delete downloaded files when you no longer need them.</p>';
+    put(shell('safety', 'Safety', inner));
+  }
+  function paintEmergency() {
+    var rows = safetyRows(true).map(function (p) {
+      var q = L.priv[p.id] || {}, a = ageOf(p.birth_date);
+      return '<tr><td><b>' + esc(p.name) + '</b></td><td>' + esc(p.grade) + '</td><td>' + (a == null ? '' : a) + '</td>' +
+        '<td>' + esc(q.father_phone || '') + '</td><td>' + esc(q.mother_phone || '') + '</td>' +
+        '<td class="' + (q.food_allergies ? 'warn' : '') + '">' + esc(q.food_allergies || '') + '</td>' +
+        '<td class="' + (q.medicine ? 'warn' : '') + '">' + esc(q.medicine || '') + '</td></tr>';
+    }).join('');
+    var inner = '<div class="noprint lrow"><a class="back dark" href="#/leader/safety">← Safety</a><button class="lcta slim" data-l="print" style="padding:0 24px">Print</button></div>' +
+      '<div class="esheet"><div class="eh"><img src="assets/ardents.jpg" alt=""><div><h2>Emergency sheet</h2><span>Ardents Toujours · printed ' + esc(A.fmtLong(A.todayIso())) + '</span></div></div>' +
+      '<div class="tscroll"><table class="etable"><thead><tr><th>Name</th><th>Grade</th><th>Age</th><th>Father</th><th>Mother</th><th>Food allergies</th><th>Medicine</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<p class="efoot">Confidential: for leaders only. Do not leave this sheet unattended.</p></div>';
+    put(shell('safety', 'Emergency sheet', inner));
+  }
+
   // ---------- routing ----------
-  var painters = { give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules };
+  var painters = { give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules, safety: paintSafety, emergency: paintEmergency };
   async function route(parts) {
     var p = parts[0] || 'give';
     closeCam();
@@ -485,6 +541,7 @@
     else if (p === 'equipiers') { await loadEquipiers(); }
     else if (p === 'equipier') { await loadEdit(parts[1]); }
     else if (p === 'rules') { /* data already loaded */ }
+    else if (p === 'safety' || p === 'emergency') { await loadPrivate(); }
     else { cur.name = 'give'; await loadGive(); }
     (painters[cur.name] || paintGive)();
     if (cur.name !== 'give' || true) window.scrollTo(0, 0);
@@ -517,6 +574,8 @@
     else if (act === 'raddopen') { L.addRule = true; L.ruleErr = ''; paintRules(); var el = document.getElementById('r-name'); if (el) el.focus(); }
     else if (act === 'raddcancel') { L.addRule = false; L.ruleErr = ''; paintRules(); }
     else if (act === 'raddsave') addRule();
+    else if (act === 'csv') downloadCsv();
+    else if (act === 'print') window.print();
     else if (act === 'photo-cam') openCam();
     else if (act === 'photo-pick') { var c2 = document.getElementById('ph-pick'); if (c2) c2.click(); }
     else if (act === 'photo-del') removePhoto();
