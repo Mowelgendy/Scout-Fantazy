@@ -367,3 +367,7 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 .hnote{padding:12px 14px;font-size:16px;line-height:1.45;resize:none;box-sizing:border-box;border:1.5px solid #D9CBBD;border-radius:12px;background:var(--paper);color:var(--ink);font-family:inherit;width:100%}
 @media (min-width:900px){.hdate{max-width:900px}.ttrow{flex-direction:row;align-items:center}.ttime{flex:0 0 330px}.ttwho{flex:1}}
 .hinput{height:48px;padding:0 14px;font-size:16px;border:1.5px solid #D9CBBD;border-radius:12px;background:#fff;color:var(--ink);font-family:inherit;width:100%;box-sizing:border-box}
+.chcard.legion{border:2px solid var(--orange);background:#FFF6EC}
+.legbadge{align-self:flex-start;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:2px 8px;border-radius:999px;background:var(--ink);color:var(--orange)}
+.legrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:#fff}
+.legrow>span{display:flex;flex-direction:column;gap:2px;min-width:0}

@@ -575,15 +575,17 @@
   }
   async function loadChefs(force) {
     if (L.chefs && !force) return;
-    L.chefs = A.must(await sb.from('chefs').select('id,name,role,phone,note,photo_path,active').order('name'));
+    L.chefs = A.must(await sb.from('chefs').select('id,name,role,phone,note,photo_path,active,is_legion,description').order('name'));
+    L.chefs.sort(function (a, b) { return (b.is_legion - a.is_legion) || a.name.localeCompare(b.name); });
     await A.signPhotos(L.chefs.map(function (c) { return c.photo_path; }));
   }
   function paintChefs() {
     var list = L.chefs.map(function (c) {
-      return '<a class="chcard" href="#/leader/chef/' + c.id + '">' + cav(c, 56, 22) +
-        '<span class="chtxt"><b>' + esc(c.name) + '</b>' + (c.role ? '<span class="chrole">' + esc(c.role) + '</span>' : '') +
+      var txt = c.is_legion ? c.description : c.note;
+      return '<a class="chcard' + (c.is_legion ? ' legion' : '') + '" href="#/leader/chef/' + c.id + '">' + cav(c, 56, 22) +
+        '<span class="chtxt">' + (c.is_legion ? '<span class="legbadge">Chef du Légion</span>' : '') + '<b>' + esc(c.name) + '</b>' + (c.role ? '<span class="chrole">' + esc(c.role) + '</span>' : '') +
         (c.phone ? '<span class="mut sm">' + esc(c.phone) + '</span>' : '') +
-        (c.note ? '<span class="chnote">' + esc(c.note) + '</span>' : '') + '</span></a>';
+        (txt ? '<span class="chnote">' + esc(txt) + '</span>' : '') + '</span></a>';
     }).join('') || '<p class="empty">No chefs yet. Tap Add a chef.</p>';
     var inner = '<div class="lrow chtop"><span class="lockchip">' + LOCK + 'Leaders only</span>' +
       '<a class="addbtn" href="#/leader/chef/new"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a chef</a></div>' +
@@ -594,15 +596,17 @@
   async function loadChef(arg) {
     var id = arg === 'new' ? null : arg;
     var c = id ? chefById(id) : null;
-    L.edit = { kind: 'chef', id: id, p: c || {}, tab: 'd', confirm: false, missing: !!id && !c, stats: {} };
+    L.edit = { kind: 'chef', id: id, p: c ? Object.assign({}, c) : {}, tab: 'd', confirm: false, missing: !!id && !c, stats: {} };
     if (id && c) {
       var rows = A.must(await sb.from('chef_attendance_summary').select('kind,attended,late,excused,absent').eq('chef_id', id));
       rows.forEach(function (r) { if (r.kind) L.edit.stats[r.kind] = r; });
     }
   }
+  function otherLegion() { var E = L.edit; return (L.chefs || []).find(function (c) { return c.is_legion && c.id !== E.id; }) || null; }
   function keepChefFields() {
     var E = L.edit; if (!E || E.kind !== 'chef' || !document.getElementById('c-name')) return;
-    E.p.name = val('c-name'); E.p.role = val('c-role'); E.p.phone = val('c-phone'); E.p.note = val('c-note');
+    E.p.name = val('c-name'); E.p.role = val('c-role'); E.p.phone = val('c-phone');
+    if (E.p.is_legion) E.p.description = val('c-desc'); else E.p.note = val('c-note');
   }
   function statBlock(title, r) {
     r = r || { attended: 0, late: 0, excused: 0, absent: 0 };
@@ -615,20 +619,26 @@
     var E = L.edit;
     if (E.missing) { put(shell('chefs', 'Edit chef', '<p class="empty">Chef not found.</p><a class="back dark" href="#/leader/chefs">Back to chefs</a>')); return; }
     var p = E.p, isNew = !E.id;
+    var leg = !!p.is_legion;
     var head = isNew ? '' : '<div class="chhead">' + (E.preview ? '<div class="av" style="width:72px;height:72px;background:#1A1411"><img src="' + esc(E.preview) + '" alt=""></div>' : cav(p, 72, 28)) +
       '<div class="chtxt"><b class="display chname">' + esc(p.name || '') + '</b><span class="chrole">' + esc(p.role || 'No role yet') + '</span></div></div>' +
-      '<div class="two chtabs"><button class="sb" data-l="chtab" data-v="d" aria-pressed="' + (E.tab === 'd') + '">Details</button><button class="sb" data-l="chtab" data-v="a" aria-pressed="' + (E.tab === 'a') + '">Attendance</button></div>';
+      (leg ? '' : '<div class="two chtabs"><button class="sb" data-l="chtab" data-v="d" aria-pressed="' + (E.tab === 'd') + '">Details</button><button class="sb" data-l="chtab" data-v="a" aria-pressed="' + (E.tab === 'a') + '">Attendance</button></div>');
     var body;
-    if (!isNew && E.tab === 'a') {
+    if (!isNew && !leg && E.tab === 'a') {
       body = statBlock('Preparation day', E.stats.preparation) + statBlock('Reunion', E.stats.reunion) +
         '<span class="mut sm">Counted from the Chefs attendance on Home. Late chefs are counted inside Attended.</span>';
     } else {
       body = '<div class="photorow" id="photorow">' + photoRowHtml() + '</div>' +
         fld('c-name', 'Name', p.name || '', 'autocomplete="off"') + fld('c-role', 'Role', p.role || '', 'placeholder="For example: Group leader"') +
         fld('c-phone', 'Phone number', p.phone || '', 'inputmode="tel"') +
-        '<div class="field"><label for="c-note">Note <span class="mut">(leaders only)</span></label><textarea id="c-note" rows="4">' + esc(p.note || '') + '</textarea></div>';
+        (leg
+          ? '<div class="field"><label for="c-desc">Description</label><textarea id="c-desc" rows="5" placeholder="Who he is and what he does for the legion">' + esc(p.description || '') + '</textarea></div>'
+          : '<div class="field"><label for="c-note">Note <span class="mut">(leaders only)</span></label><textarea id="c-note" rows="4">' + esc(p.note || '') + '</textarea></div>') +
+        '<div class="legrow"><span><b>Chef du Légion</b><span class="mut sm">Pinned first. Not part of the chefs attendance, so his absences are never counted.' +
+        (otherLegion() ? ' ' + esc(otherLegion().name) + ' is the Chef du Légion now; saving this will replace him.' : '') + '</span></span>' +
+        '<button class="sw" role="switch" aria-checked="' + leg + '" aria-label="Chef du Légion" data-l="chleg"><span></span></button></div>';
     }
-    var bar = (E.tab === 'a' && !isNew) ? '' : '<div class="formbar"><button class="lcta" data-l="savechef"' + (L.busy ? ' disabled' : '') + '>' + (L.busy ? 'Saving…' : (isNew ? 'Add chef' : 'Save changes')) + '</button>' +
+    var bar = (E.tab === 'a' && !isNew && !leg) ? '' : '<div class="formbar"><button class="lcta" data-l="savechef"' + (L.busy ? ' disabled' : '') + '>' + (L.busy ? 'Saving…' : (isNew ? 'Add chef' : 'Save changes')) + '</button>' +
       (isNew ? '' : (E.delAsk
         ? '<div class="delbox"><b>Delete ' + esc(p.name) + ' forever?</b><span>This also deletes all their attendance records and photo. It cannot be undone.</span><div class="two"><button class="lbtn" data-l="chdelno">Cancel</button><button class="lcta slim dangerfill" data-l="chdelyes"' + (L.busy ? ' disabled' : '') + '>' + (L.busy ? 'Deleting…' : 'Yes, delete forever') + '</button></div></div>'
         : '<button class="dangerbtn" data-l="chdelask">Delete this chef</button>')) + '</div>';
@@ -639,10 +649,12 @@
     keepChefFields();
     var name = (E.p.name || '').trim();
     if (!name) { A.toast('Please enter a name.', true); return; }
-    var payload = { name: name, role: nval(E.p.role), phone: nval(E.p.phone), note: nval(E.p.note) };
+    var leg = !!E.p.is_legion;
+    var payload = { name: name, role: nval(E.p.role), phone: nval(E.p.phone), is_legion: leg, note: leg ? null : nval(E.p.note), description: leg ? nval(E.p.description) : null };
     L.busy = true; paintChef();
     try {
       var id = E.id;
+      if (leg) { var o = otherLegion(); if (o) A.must(await sb.from('chefs').update({ is_legion: false }).eq('id', o.id)); }
       if (id) A.must(await sb.from('chefs').update(payload).eq('id', id));
       else id = A.must(await sb.from('chefs').insert(payload).select('id').single()).id;
       if (E.pending) {
@@ -743,10 +755,11 @@
     }).join('') || '<p class="empty" style="padding:4px 0">No rows yet. Add your first one.</p>';
     var copy = (!H.rows.length && H.prevDate) ? '<button class="linkbtn sm" data-l="hcopy" style="padding:0;text-align:left">Copy the timetable of ' + esc(A.fmtShort(H.prevDate)) + '</button>' : '';
     var names = L.chefs.map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join('');
-    var marked = L.chefs.filter(function (c) { return H.chefAtt[c.id]; }).length;
+    var hc = L.chefs.filter(function (c) { return !c.is_legion; });
+    var marked = hc.filter(function (c) { return H.chefAtt[c.id]; }).length;
     var d = evDate(), prepMissing = H.tab === 'preparation' && !H.prep;
     function st(c, v, cls, label) { return '<button class="sb ' + cls + '" data-l="hch" data-id="' + c.id + '" data-v="' + v + '" aria-pressed="' + (H.chefAtt[c.id] === v) + '">' + label + '</button>'; }
-    var chefRows = prepMissing ? '' : L.chefs.map(function (c) {
+    var chefRows = prepMissing ? '' : hc.map(function (c) {
       return '<div class="hchef"><div class="prow" style="padding:0;border:0">' + cav(c, 40, 16) + '<span class="nm"><b>' + esc(c.name) + '</b>' + (c.role ? '<span>' + esc(c.role) + '</span>' : '') + '</span></div>' +
         '<div class="hst">' + st(c, 'present', 'p', 'Present') + st(c, 'late', 'l', 'Late') + st(c, 'excused', 'e', 'Excused') + st(c, 'absent', 'a', 'Absent') + '</div></div>';
     }).join('') || '<p class="empty">No chefs yet. <a href="#/leader/chef/new" style="text-decoration:underline">Add a chef</a>.</p>';
@@ -759,7 +772,7 @@
       '<button class="lcta accent" data-l="hradd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a row</button></div>' +
       '<div class="lcard flat"><h2 class="lh2">Notes</h2><textarea id="h-note" rows="5" data-hm="note" placeholder="Write anything worth remembering after the reunion" class="hnote">' + esc(H.note) + '</textarea>' +
       '<span class="mut sm">Only leaders see this. Saved with this reunion date.</span></div>' +
-      '<div class="lcard flat"><div class="lrow"><h2 class="lh2">Chefs attendance</h2><span class="mut sm"><b>' + marked + ' of ' + L.chefs.length + ' marked</b></span></div>' +
+      '<div class="lcard flat"><div class="lrow"><h2 class="lh2">Chefs attendance</h2><span class="mut sm"><b>' + marked + ' of ' + hc.length + ' marked</b></span></div>' +
       '<div class="two chtabs"><button class="sb" data-l="htab" data-v="reunion" aria-pressed="' + (H.tab === 'reunion') + '">Reunion</button><button class="sb" data-l="htab" data-v="preparation" aria-pressed="' + (H.tab === 'preparation') + '">Preparation day</button></div>' +
       (H.tab === 'preparation' ? '<label class="hdlab dark">Preparation day date<input type="date" id="h-prep" value="' + esc(H.prep || '') + '"></label>' : '') +
       (prepMissing ? '<p class="empty" style="padding:4px 0">Choose the Preparation day date first.</p>' : chefRows) + '</div>';
@@ -880,6 +893,7 @@
     else if (act === 'hcopy') homeCopy();
     else if (act === 'hch') homeChef(t.getAttribute('data-id'), v);
     else if (act === 'chtab') { keepChefFields(); L.edit.tab = v; paintChef(); }
+    else if (act === 'chleg') { keepChefFields(); L.edit.p.is_legion = !L.edit.p.is_legion; if (L.edit.p.is_legion) L.edit.tab = 'd'; paintChef(); }
     else if (act === 'savechef') saveChef();
     else if (act === 'chdelask') { keepChefFields(); L.edit.delAsk = true; paintChef(); }
     else if (act === 'chdelno') { L.edit.delAsk = false; paintChef(); }
