@@ -41,7 +41,7 @@
       A.outBtn().replace('class="out"', 'class="out onlym"') + '</div>' +
       '<nav class="ltabs">' + tab('#/leader', 'give', 'Give points') + tab('#/leader/attendance', 'attendance', 'Attendance') +
       tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/rules', 'rules', 'Rules') + tab('#/leader/safety', 'safety', 'Data export') +
-      '<a class="ltab lview" href="#/ranking">View as equipier</a></nav>' +
+      '<a class="ltab lview" href="#/ranking">Ranking</a></nav>' +
       '<div class="lfoot"><img src="assets/hearts.svg" alt="À Coeurs Vaillants logo"><button class="signout" data-act="logout">Sign out</button></div>' +
       '</aside><main class="lmain"><h1 class="ltitle">' + esc(title) + '</h1><div class="lbody">' + inner + '</div></main></div>';
   }
