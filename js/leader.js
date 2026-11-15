@@ -39,9 +39,9 @@
       '<div class="lhead"><img class="logo" src="assets/ardents.jpg" alt="Ardents Toujours logo">' +
       '<div class="t"><b>Leader dashboard</b><span>Signed in as Leaders</span></div>' +
       A.outBtn().replace('class="out"', 'class="out onlym"') + '</div>' +
-      '<nav class="ltabs">' + tab('#/leader', 'give', 'Give points') + tab('#/leader/attendance', 'attendance', 'Attendance') +
-      tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/rules', 'rules', 'Rules') + tab('#/leader/safety', 'safety', 'Data export') +
-      '<a class="ltab lview" href="#/ranking">Ranking</a></nav>' +
+      '<nav class="ltabs">' + tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/attendance', 'attendance', 'Attendance') +
+      tab('#/leader', 'give', 'Give points') + tab('#/leader/rules', 'rules', 'Rules') +
+      '<a class="ltab lview" href="#/ranking">Ranking</a>' + tab('#/leader/safety', 'safety', 'Data export') + '</nav>' +
       '<div class="lfoot"><img src="assets/hearts.svg" alt="À Coeurs Vaillants logo"><button class="signout" data-act="logout">Sign out</button></div>' +
       '</aside><main class="lmain"><h1 class="ltitle">' + esc(title) + '</h1><div class="lbody">' + inner + '</div></main></div>';
   }
