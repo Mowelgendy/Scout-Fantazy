@@ -688,7 +688,7 @@
     return Math.abs(d) + ' days ago';
   }
   async function loadHome(date) {
-    var all = A.must(await sb.from('reunions').select('meeting_date,prep_date,note').order('meeting_date'));
+    var all = A.must(await sb.from('reunions').select('meeting_date,prep_date,note,theme').order('meeting_date'));
     var today = A.todayIso();
     if (!date) {
       var next = all.find(function (r) { return r.meeting_date >= today; });
@@ -697,7 +697,7 @@
     var row = all.find(function (r) { return r.meeting_date === date; }) || null;
     var prev = null; all.forEach(function (r) { if (r.meeting_date < date) prev = r.meeting_date; });
     await loadChefs();
-    var H = { date: date, exists: !!row, prep: row ? row.prep_date : null, note: row ? (row.note || '') : '', tab: (L.home && L.home.date === date) ? L.home.tab : 'reunion', prevDate: prev, rows: [], chefAtt: {}, eq: null, saving: '' };
+    var H = { date: date, exists: !!row, prep: row ? row.prep_date : null, note: row ? (row.note || '') : '', theme: row ? (row.theme || '') : '', tab: (L.home && L.home.date === date) ? L.home.tab : 'reunion', prevDate: prev, rows: [], chefAtt: {}, eq: null, saving: '' };
     if (row) H.rows = A.must(await sb.from('timetable_rows').select('id,position,time_from,time_to,charge,chef_name').eq('meeting_date', date).order('position'));
     var eq = A.must(await sb.from('attendance').select('status,is_late').eq('meeting_date', date));
     H.eq = eq.length ? { present: 0, late: 0, excused: 0, absent: 0, total: eq.length } : null;
@@ -754,14 +754,15 @@
       '<div class="hdate"><span class="lh2" style="color:#E2D6CB">Reunion date</span><b class="display hdtext">' + esc(A.fmtLong(H.date)) + '</b>' +
       '<div class="hdrow"><span class="hcount">' + countdown(H.date) + '</span><label class="hdlab">Change the date<input type="date" id="h-date" value="' + H.date + '"></label></div></div>' +
       '<div class="lcard flat"><h2 class="lh2">Equipiers at this reunion</h2>' + eqHtml + '</div>' +
+      '<div class="lcard flat"><div class="field" style="margin:0"><label for="h-theme" class="lh2">Sous Theme</label><input id="h-theme" class="hinput" data-hm="theme" placeholder="The title of this reunion" autocomplete="off" value="' + esc(H.theme) + '"></div></div>' +
       '<div class="lcard flat"><div class="lrow"><h2 class="lh2">Timetable</h2><span class="mut sm" id="hmsave" aria-live="polite">' + esc(H.saving || 'Saves automatically') + '</span></div>' + rows + copy +
       '<button class="lcta accent" data-l="hradd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a row</button></div>' +
+      '<div class="lcard flat"><h2 class="lh2">Notes</h2><textarea id="h-note" rows="5" data-hm="note" placeholder="Write anything worth remembering after the reunion" class="hnote">' + esc(H.note) + '</textarea>' +
+      '<span class="mut sm">Only leaders see this. Saved with this reunion date.</span></div>' +
       '<div class="lcard flat"><div class="lrow"><h2 class="lh2">Chefs attendance</h2><span class="mut sm"><b>' + marked + ' of ' + L.chefs.length + ' marked</b></span></div>' +
       '<div class="two chtabs"><button class="sb" data-l="htab" data-v="reunion" aria-pressed="' + (H.tab === 'reunion') + '">Reunion</button><button class="sb" data-l="htab" data-v="preparation" aria-pressed="' + (H.tab === 'preparation') + '">Preparation day</button></div>' +
       (H.tab === 'preparation' ? '<label class="hdlab dark">Preparation day date<input type="date" id="h-prep" value="' + esc(H.prep || '') + '"></label>' : '') +
-      (prepMissing ? '<p class="empty" style="padding:4px 0">Choose the Preparation day date first.</p>' : chefRows) + '</div>' +
-      '<div class="lcard flat"><h2 class="lh2">Notes after the reunion</h2><textarea id="h-note" rows="5" data-hm="note" placeholder="Write anything worth remembering after the reunion" class="hnote">' + esc(H.note) + '</textarea>' +
-      '<span class="mut sm">Only leaders see this. Saved with this reunion date.</span></div>';
+      (prepMissing ? '<p class="empty" style="padding:4px 0">Choose the Preparation day date first.</p>' : chefRows) + '</div>';
     put(shell('home', 'Home', inner));
   }
   async function hmTry(fn) {
@@ -770,6 +771,7 @@
   }
   async function homeField(k, id, value) {
     var H = L.home;
+    if (k === 'theme') { await hmTry(async function () { await ensureReunion(); A.must(await sb.from('reunions').update({ theme: nval(value), updated_at: new Date().toISOString() }).eq('meeting_date', H.date)); H.theme = value; }); return; }
     if (k === 'note') { await hmTry(async function () { await ensureReunion(); A.must(await sb.from('reunions').update({ note: nval(value), updated_at: new Date().toISOString() }).eq('meeting_date', H.date)); H.note = value; }); return; }
     var r = H.rows.find(function (x) { return String(x.id) === String(id); }); if (!r) return;
     var col = { from: 'time_from', to: 'time_to', charge: 'charge', chef: 'chef_name' }[k];
