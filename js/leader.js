@@ -765,14 +765,17 @@
       ? '<div class="atiles">' + tile(H.eq.present, 'Present', 'o') + tile(H.eq.late, 'Late', 't') + tile(H.eq.excused, 'Excused', 'x') + tile(H.eq.absent, 'Absent', 'r') + '</div>' +
         '<span class="mut sm">' + H.eq.total + ' recorded out of ' + active + ' active equipiers. Late equipiers are counted inside Present.</span>'
       : '<p class="empty" style="padding:4px 0">Attendance has not been recorded for this date yet.</p><a class="back dark" href="#/leader/attendance">Open Attendance</a>';
-    var rows = H.rows.map(function (r) {
-      return '<div class="ttrow" data-row="' + r.id + '"><div class="two ttime">' +
-        '<input type="time" aria-label="From" data-hm="from" data-id="' + r.id + '" value="' + t5(r.time_from) + '"><span class="mut sm" aria-hidden="true">to</span>' +
-        '<input type="time" aria-label="To" data-hm="to" data-id="' + r.id + '" value="' + t5(r.time_to) + '">' +
-        '<button class="ttdel" data-l="hrdel" data-v="' + r.id + '" aria-label="Remove this row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A63628" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></div>' +
-        '<div class="two ttwho"><input class="f3" aria-label="Charge" placeholder="Charge" data-hm="charge" data-id="' + r.id + '" value="' + esc(r.charge || '') + '">' +
-        '<input class="f2" aria-label="Chef du Charge" placeholder="Chef du Charge" list="chefnames" data-hm="chef" data-id="' + r.id + '" value="' + esc(r.chef_name || '') + '"></div></div>';
-    }).join('') || '<p class="empty" style="padding:4px 0">No rows yet. Add your first one.</p>';
+    var TRASH = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A63628" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+    var trs = H.rows.map(function (r) {
+      return '<tr data-row="' + r.id + '"><td><div class="tt-t"><input type="time" aria-label="From" data-hm="from" data-id="' + r.id + '" value="' + t5(r.time_from) + '"><span class="tt-to" aria-hidden="true">to</span>' +
+        '<input type="time" aria-label="To" data-hm="to" data-id="' + r.id + '" value="' + t5(r.time_to) + '"></div></td>' +
+        '<td><textarea rows="1" aria-label="Charge" data-hm="charge" data-id="' + r.id + '" placeholder="Charge">' + esc(r.charge || '') + '</textarea></td>' +
+        '<td><textarea rows="1" aria-label="Chef du Charge" data-hm="chef" data-id="' + r.id + '" placeholder="Chef du Charge">' + esc(r.chef_name || '') + '</textarea></td>' +
+        '<td class="tt-x"><button class="ttdel" data-l="hrdel" data-v="' + r.id + '" aria-label="Remove this row">' + TRASH + '</button></td></tr>';
+    }).join('');
+    var rows = trs
+      ? '<div class="ttwrap"><table class="ttable"><thead><tr><th>Time</th><th>Charge</th><th>Chef du Charge</th><th><span class="sr">Remove</span></th></tr></thead><tbody>' + trs + '</tbody></table></div>'
+      : '<p class="empty" style="padding:4px 0">No rows yet. Add your first one.</p>';
     var copy = (!H.rows.length && H.prevDate) ? '<button class="linkbtn sm" data-l="hcopy" style="padding:0;text-align:left">Copy the timetable of ' + esc(A.fmtShort(H.prevDate)) + '</button>' : '';
     var names = L.chefs.map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join('');
     var hc = L.chefs.filter(function (c) { return !c.is_legion; });
@@ -783,24 +786,50 @@
       return '<div class="hchef"><div class="prow" style="padding:0;border:0">' + cav(c, 40, 16) + '<span class="nm"><b>' + esc(c.name) + '</b>' + (c.role ? '<span>' + esc(c.role) + '</span>' : '') + '</span></div>' +
         '<div class="hst">' + st(c, 'present', 'p', 'Present') + st(c, 'late', 'l', 'Late') + st(c, 'excused', 'e', 'Excused') + st(c, 'absent', 'a', 'Absent') + '</div></div>';
     }).join('') || '<p class="empty">No chefs yet. <a href="#/leader/chef/new" style="text-decoration:underline">Add a chef</a>.</p>';
-    var inner = '<datalist id="chefnames">' + names + '</datalist>' +
+    var inner = '' +
       '<div class="hdate"><span class="lh2" style="color:#E2D6CB">Reunion date</span><b class="display hdtext">' + esc(A.fmtLong(H.date)) + '</b>' +
       '<div class="hdrow"><span class="hcount">' + countdown(H.date) + '</span><label class="hdlab">Change the date<input type="date" id="h-date" value="' + H.date + '"></label></div></div>' +
-      '<div class="lcard flat"><h2 class="lh2">Equipiers at this reunion</h2>' + eqHtml + '</div>' +
       '<div class="lcard flat"><div class="field" style="margin:0"><label for="h-theme" class="lh2">Sous Theme</label><input id="h-theme" class="hinput" data-hm="theme" placeholder="The title of this reunion" autocomplete="off" value="' + esc(H.theme) + '"></div></div>' +
       '<div class="lcard flat"><div class="lrow"><h2 class="lh2">Timetable</h2><span class="mut sm" id="hmsave" aria-live="polite">' + esc(H.saving || 'Saves automatically') + '</span></div>' + rows + copy +
       '<button class="lcta accent" data-l="hradd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a row</button></div>' +
       '<div class="lcard flat"><h2 class="lh2">Notes</h2><textarea id="h-note" rows="5" data-hm="note" placeholder="Write anything worth remembering after the reunion" class="hnote">' + esc(H.note) + '</textarea>' +
       '<span class="mut sm">Only leaders see this. Saved with this reunion date.</span></div>' +
+      '<div class="lcard flat"><h2 class="lh2">Equipiers at this reunion</h2>' + eqHtml + '</div>' +
       '<div class="lcard flat"><div class="lrow"><h2 class="lh2">Chefs attendance</h2><span class="mut sm"><b>' + marked + ' of ' + hc.length + ' marked</b></span></div>' +
       '<div class="two chtabs"><button class="sb" data-l="htab" data-v="reunion" aria-pressed="' + (H.tab === 'reunion') + '">Reunion</button><button class="sb" data-l="htab" data-v="preparation" aria-pressed="' + (H.tab === 'preparation') + '">Preparation day</button></div>' +
       (H.tab === 'preparation' ? '<label class="hdlab dark">Preparation day date<input type="date" id="h-prep" value="' + esc(H.prep || '') + '"></label>' : '') +
-      (prepMissing ? '<p class="empty" style="padding:4px 0">Choose the Preparation day date first.</p>' : chefRows) + '</div>';
+      (prepMissing ? '<p class="empty" style="padding:4px 0">Choose the Preparation day date first.</p>' : chefRows) + '</div>' +
+      '<div class="formbar homebar"><button class="lcta" id="hsavebtn" data-l="hsaveall">Save</button><span class="mut sm" style="text-align:center">Everything also saves by itself. Press Save to be sure.</span></div>';
     put(shell('home', 'Home', inner));
+    document.querySelectorAll('.ttable textarea').forEach(autosize);
+  }
+  function autosize(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
+  async function homeSaveAll() {
+    var H = L.home, btn = document.getElementById('hsavebtn');
+    if (!H || L.busy) return;
+    L.busy = true; if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+    hsave('Saving…');
+    try {
+      await ensureReunion();
+      var theme = nval(val('h-theme')), note = nval(val('h-note'));
+      A.must(await sb.from('reunions').update({ theme: theme, note: note, updated_at: new Date().toISOString() }).eq('meeting_date', H.date));
+      H.theme = theme || ''; H.note = note || '';
+      var out = [];
+      document.querySelectorAll('.ttable tr[data-row]').forEach(function (tr) {
+        var id = tr.getAttribute('data-row'), r = H.rows.find(function (x) { return String(x.id) === String(id); }); if (!r) return;
+        function g(k) { var el = tr.querySelector('[data-hm=' + k + ']'); return el ? el.value : ''; }
+        r.time_from = g('from') || null; r.time_to = g('to') || null; r.charge = nval(g('charge')); r.chef_name = nval(g('chef'));
+        out.push({ id: r.id, meeting_date: H.date, position: r.position, time_from: r.time_from, time_to: r.time_to, charge: r.charge, chef_name: r.chef_name });
+      });
+      if (out.length) A.must(await sb.from('timetable_rows').upsert(out, { onConflict: 'id' }));
+      hsave('All changes saved'); A.toast('Home saved');
+    } catch (e) { hsave('Not saved'); fail(e, 'Could not save: ' + (e && e.message ? e.message : e)); }
+    L.busy = false; if (btn) { btn.disabled = false; btn.textContent = 'Save'; }
+    if (datePending) datePending();
   }
   async function hmTry(fn) {
     hsave('Saving…');
-    try { await fn(); hsave('Saved'); } catch (e) { hsave('Not saved'); fail(e); }
+    try { await fn(); hsave('Saved'); } catch (e) { hsave('Not saved'); fail(e, 'Could not save: ' + (e && e.message ? e.message : e)); }
   }
   async function homeField(k, id, value) {
     var H = L.home;
@@ -909,6 +938,7 @@
     else if (act === 'photo-del') removePhoto();
     else if (act === 'rdel') delRule(id);
     else if (act === 'htab') { L.home.tab = v; try { await loadChefAtt(); } catch (e) { fail(e); } paintHome(); }
+    else if (act === 'hsaveall') homeSaveAll();
     else if (act === 'hradd') homeAddRow();
     else if (act === 'hrdel') homeDelRow(v);
     else if (act === 'hcopy') homeCopy();
@@ -922,6 +952,7 @@
     else if (act === 'chdelyes') deleteChef();
   });
   app.addEventListener('input', function (ev) {
+    if (ev.target.matches && ev.target.matches('.ttable textarea')) autosize(ev.target);
     var t = ev.target, k = t.getAttribute && t.getAttribute('data-l-input'); if (!k) return;
     var id = Number(t.getAttribute('data-id'));
     if (k === 'q') { L.q = t.value; var el = document.getElementById('elist'); if (el) el.innerHTML = elistHtml(); }
