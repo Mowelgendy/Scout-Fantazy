@@ -380,3 +380,6 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 .dircard.legion{border:2px solid var(--orange);background:#FFF6EC}
 .dircard .chtxt a{color:var(--ink);font-size:15px;font-weight:600;text-decoration:underline;min-height:24px}
 @media (min-width:900px){.dirlist{display:grid;grid-template-columns:1fr 1fr;gap:12px}.dircard.legion{grid-column:1/-1}}
+.ttrow input{font-size:14px;padding:0 8px}
+.ttime>input[type=time]{padding:0 4px 0 8px}
+.ttrow .f3,.ttrow .f2{flex:1!important}

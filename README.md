@@ -22,6 +22,10 @@ It runs entirely on free tiers: a static website on Cloudflare Pages and a Supab
 |:---:|:---:|
 | <img src="docs/screenshots/07-leader-edit.png" width="220" alt="Edit an equipier, with leaders-only fields"> | <img src="docs/screenshots/08-leader-rules.png" width="220" alt="Edit rules and points"> |
 
+| Home (leader) | Chefs (leader) | Chef page (equipiers) |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/12-leader-home.png" width="220" alt="Leader home: reunion date, theme, timetable, notes and chefs attendance"> | <img src="docs/screenshots/13-leader-chefs.png" width="220" alt="Leaders arrange the chefs, with the Chef du Légion pinned first"> | <img src="docs/screenshots/14-chefs-equipier.png" width="220" alt="Equipiers see each chef's photo, role and phone"> |
+
 ### On a computer
 
 The same app adapts to wide screens.
@@ -39,14 +43,18 @@ The same app adapts to wide screens.
 - Points still show inside each equipier's profile (without a rank number)
 - Browse all equipiers and filter by grade (6ème primaire, 1ère préparatoire, 2ème préparatoire)
 - Profiles with photo, age, school, phone and attendance summary
+- **Chef** page: each chef's photo, role and phone (tap to call), with the Chef du Légion pinned first, in the order the leaders chose. Notes and attendance are never shown
 - Works on phones and computers
 
 **For leaders** (one shared leaders login)
+- **Home** (opens first): the reunion date with a countdown, the *Sous Theme* (title of the reunion), an editable timetable (from, to, Charge, Chef du Charge), the equipiers present, late, excused and absent, **Notes**, and the **Chefs attendance** for the Reunion and for the Preparation day. Everything saves automatically for that reunion date, and past reunions keep their history
+- **Chefs**: photo, phone, role and a private note for each chef, plus attendance statistics (attended, late, excused, absent) for the Preparation day and the Reunion. The **Chef du Légion** is pinned first, has a description instead of a note, and is left out of the attendance count. Arrange the order with the arrows
 - **Give points** to several equipiers at once, for any date, with an Undo for mistakes
 - **Attendance**: present, excused or absent, plus a late flag with minutes and reason. Present equipiers get the Attendance points automatically
 - **Equipiers**: add, edit, deactivate or delete; search; birthdays; photos from the camera, gallery or a computer
 - **Leaders-only fields**: parents' phones, food allergies, medicine, excuse and late reasons, and a private note. Equipiers can never see these
 - **Rules**: change points, turn rules on or off, add or delete rules. Changing a rule only affects points given from then on
+- **Menu order**: Home, Equipiers, Attendance, Give points, Rules, Ranking, Chefs, Data export
 - **Data export**: a CSV download and a printable data sheet for camps and trips
 
 ## How points work
@@ -65,6 +73,7 @@ The website itself is public code, so security lives in the database:
 - Photos are in a **private** storage bucket and shown through short-lived signed links, so only logged-in people can see them
 - The browser only ever holds the Supabase *publishable* key. The secret key is never used or stored here
 - Private fields are in a separate table (`equipier_private`) that equipiers cannot read, instead of hidden fields in a shared one
+- Home and the full chef records (`chefs`, `reunions`, `timetable_rows`, `chef_attendance`) are leaders-only. Equipiers read chefs only through a small view (`chef_directory`) that exposes just name, role, phone, photo and order
 
 ## Tech
 
@@ -80,7 +89,7 @@ index.html          page shell
 css/style.css       all styles (phone first, wide-screen layout from 900px)
 js/config.js        Supabase address and publishable key
 js/app.js           login, ranking, equipier list, profiles
-js/leader.js        leader dashboard
+js/leader.js        leader dashboard (home, chefs, give points, attendance, equipiers, rules, data export)
 vendor/supabase.js  Supabase client, copied here so there is no CDN dependency
 assets/             logos
 db/                 SQL scripts, run in order in the Supabase SQL Editor
