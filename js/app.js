@@ -161,6 +161,8 @@
     if (isRound) await loadRound(S.date);
     var items = rankList(isRound ? roundItems(S.date) : overallItems());
     var top = items.slice(0, 3), rest = items.slice(3);
+    // Equipiers only see the podium; everyone else is listed A to Z with no rank or points.
+    if (!S.leader) rest = rest.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
     var order = [1, 0, 2].filter(function (i) { return top[i]; });
     var podium = order.map(function (i) {
       var e = top[i], cls = e.rank === 1 ? 'r1' : e.rank === 2 ? 'r2' : 'r3', big = e.rank === 1;
@@ -169,8 +171,8 @@
         '<div class="pillar ' + cls + '">' + e.rank + '</div></a>';
     }).join('');
     var rows = rest.map(function (e) {
-      return '<a class="row" href="#/equipier/' + e.id + '"><span class="rk">' + e.rank + '</span>' + avatar(e, 40, 16) +
-        '<div class="nm"><b>' + esc(e.name) + '</b><span>' + esc(e.grade) + '</span></div><span class="pt">' + e.pts + '</span></a>';
+      return '<a class="row" href="#/equipier/' + e.id + '">' + (S.leader ? '<span class="rk">' + e.rank + '</span>' : '') + avatar(e, 40, 16) +
+        '<div class="nm"><b>' + esc(e.name) + '</b><span>' + esc(e.grade) + '</span></div>' + (S.leader ? '<span class="pt">' + e.pts + '</span>' : '') + '</a>';
     }).join('');
     var dateBar;
     if (isRound) {
@@ -198,7 +200,7 @@
     }).join('');
     var rows = list.map(function (e) {
       return '<a class="row" href="#/equipier/' + e.id + '">' + avatar(e, 40, 16) +
-        '<div class="nm"><b>' + esc(e.name) + '</b><span>' + esc(e.grade) + '</span></div><span class="pt">' + e.total + '</span></a>';
+        '<div class="nm"><b>' + esc(e.name) + '</b><span>' + esc(e.grade) + '</span></div>' + (S.leader ? '<span class="pt">' + e.total + '</span>' : '') + '</a>';
     }).join('');
     app.innerHTML = header('Equipiers') + '<div class="gradebar">' + chips + '</div>' +
       '<div class="bar"><span class="sub">Tap a name to see the profile</span><span class="count">' + list.length + ' shown</span></div>' +
@@ -215,7 +217,7 @@
     if (S.dates[0]) {
       await loadRound(S.dates[0]);
       var r = rankList(roundItems(S.dates[0])).find(function (x) { return x.id === b.id; });
-      roundHtml = '<div class="stat"><span>Latest round</span><b>' + r.pts + ' pts</b><i>Rank ' + r.rank + ' of ' + S.board.length + '</i></div>';
+      roundHtml = '<div class="stat"><span>Latest round</span><b>' + r.pts + ' pts</b>' + (S.leader ? '<i>Rank ' + r.rank + ' of ' + S.board.length + '</i>' : '') + '</div>';
     }
     var a = S.att[b.id] || { present: 0, late: 0, absent_excused: 0, absent_unexcused: 0 };
     var kv = [];
@@ -227,7 +229,7 @@
       '<div class="pgrid"><div class="pcol">' +
       '<div class="pmain">' + avatar(b, 104, 40, true).replace('class="av big"', 'class="av big" aria-hidden="true"') +
       '<h1>' + esc(b.name) + '</h1><span class="meta">' + esc(b.grade) + (p.age != null ? ' · ' + p.age + ' years old' : '') + '</span></div>' +
-      '<div class="stats"><div class="stat"><span>Overall</span><b>' + b.total + ' pts</b><i>Rank ' + overall.rank + ' of ' + S.board.length + '</i></div>' + roundHtml + '</div>' +
+      '<div class="stats"><div class="stat"><span>Overall</span><b>' + b.total + ' pts</b>' + (S.leader ? '<i>Rank ' + overall.rank + ' of ' + S.board.length + '</i>' : '') + '</div>' + roundHtml + '</div>' +
       '</div><div class="pcol">' +
       '<div class="card"><h2>Attendance</h2><div class="att">' +
       '<div><b>' + a.present + '</b><span>Present</span></div><div><b>' + a.late + '</b><span>Late</span></div>' +

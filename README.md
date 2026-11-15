@@ -35,7 +35,8 @@ The same app adapts to wide screens.
 ## What it does
 
 **For equipiers** (one shared login)
-- Ranking for **the round of the day** and **overall**, each with a podium; ties share the same rank
+- **Round of the day** and **Overall** views, each showing a podium with only the top 3 and their points. Everyone else is listed A to Z, with no rank and no points beside their name
+- Points still show inside each equipier's profile (without a rank number)
 - Browse all equipiers and filter by grade (6ème primaire, 1ère préparatoire, 2ème préparatoire)
 - Profiles with photo, age, school, phone and attendance summary
 - Works on phones and computers
@@ -53,7 +54,7 @@ The same app adapts to wide screens.
 - Each rule has a name and a number of points (it can be negative).
 - Giving a rule stores the points at that moment, so editing a rule later never changes the past.
 - Attendance is its own system. Marking someone present creates an Attendance award from the active Attendance rule. Lateness does not change points.
-- A round is one meeting date. "Round of the day" ranks the points given on that date. "Overall" ranks everything.
+- A round is one meeting date. "Round of the day" ranks the points given on that date. "Overall" ranks everything. Leaders see the full ranking with every rank and total; equipiers see the podium only.
 
 ## Privacy and security
 
