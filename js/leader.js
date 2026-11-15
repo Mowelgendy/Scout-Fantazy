@@ -517,12 +517,19 @@
     if (/^[=@\t\r]/.test(v) || (/^[+\-]/.test(v) && !/^[+\-]?[\d\s()\-]+$/.test(v))) v = "'" + v;
     return '"' + v.replace(/"/g, '""') + '"';
   }
+  // Phone numbers: Excel drops a leading 0 from number-like cells, so write them as text formulas.
+  function csvPhone(v) {
+    v = v == null ? '' : String(v).trim();
+    if (!v) return '""';
+    if (/^[+\d][\d\s()\-]*$/.test(v)) return '"=""' + v + '"""';
+    return csvCell(v);
+  }
   function downloadCsv() {
     var head = ['Name', 'Grade', 'Birth date', 'Age', 'School', 'Own phone', 'Father phone', 'Mother phone', 'Food allergies', 'Medicine', 'Leader note', 'Active'];
     var lines = [head.map(csvCell).join(',')];
     safetyRows(false).forEach(function (p) {
       var q = L.priv[p.id] || {};
-      lines.push([p.name, p.grade, p.birth_date, ageOf(p.birth_date), p.school, p.phone, q.father_phone, q.mother_phone, q.food_allergies, q.medicine, q.notes, p.active ? 'yes' : 'no'].map(csvCell).join(','));
+      lines.push([p.name, p.grade, p.birth_date, ageOf(p.birth_date), p.school, p.phone, q.father_phone, q.mother_phone, q.food_allergies, q.medicine, q.notes, p.active ? 'yes' : 'no'].map(function (v, i) { return (i === 5 || i === 6 || i === 7) ? csvPhone(v) : csvCell(v); }).join(','));
     });
     var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ardents-equipiers-' + A.todayIso() + '.csv';
