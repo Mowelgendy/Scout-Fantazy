@@ -237,7 +237,7 @@
       (kv.length || p.bio ? '<div class="card kv" style="padding:4px 16px">' +
         kv.map(function (x) { return '<div><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b></div>'; }).join('') +
         (p.bio ? '<div style="flex-direction:column;gap:4px"><span>About</span><span style="color:inherit;line-height:1.45">' + esc(p.bio) + '</span></div>' : '') + '</div>' : '') +
-      '</div></div><div class="spacer"></div><div class="note"><img src="assets/hearts.svg" alt="">Parent phones, allergies and medicine are for leaders only.</div>' + nav('equipiers');
+      '</div></div><div class="spacer"></div>' + (S.leader ? '<div class="note"><img src="assets/hearts.svg" alt="">Parent phones, allergies and medicine are for leaders only.</div>' : '') + nav('equipiers');
   }
 
   // ---------- routing ----------
