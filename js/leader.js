@@ -855,7 +855,7 @@
   var painters = { home: paintHome, give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules, chefs: paintChefs, chef: paintChef, safety: paintSafety, emergency: paintEmergency };
   async function route(parts) {
     var p = parts[0] || 'home';
-    closeCam();
+    closeCam(); clearTimeout(dateTimer); datePending = null;
     cur = { name: p, arg: parts[1] || null };
     await loadBase();
     if (p === 'attendance') { await loadAtt(); }
@@ -873,6 +873,7 @@
   function reset() { L = fresh(); }
 
   // ---------- events ----------
+  var dateTimer = null, datePending = null;  // dates wait 5 seconds after the last change, or until the field loses focus
   app.addEventListener('click', async function (ev) {
     var t = ev.target.closest('[data-l]'); if (!t) return;
     var act = t.getAttribute('data-l'), v = t.getAttribute('data-v'), id = Number(t.getAttribute('data-id'));
@@ -931,14 +932,28 @@
   app.addEventListener('change', async function (ev) {
     var tg = ev.target, hk = tg.getAttribute && tg.getAttribute('data-hm');
     if (hk && L.home) { homeField(hk, tg.getAttribute('data-id'), tg.value); return; }
-    if (tg.id === 'h-date' && L.home) {
-      if (tg.value) { try { await loadHome(tg.value); paintHome(); } catch (e) { fail(e, 'Could not load that date.'); } }
+    if ((tg.id === 'h-date' || tg.id === 'h-prep') && L.home) {
+      // Typing a date fires a change for every digit. Wait until the person pauses,
+      // and ignore half-typed years such as 0002 or 0202.
+      var dv = tg.value, which = tg.id;
+      clearTimeout(dateTimer); datePending = null;
+      if (dv && (dv < '2020-01-01' || dv > '2100-12-31')) return;
+      hsave('Waiting for you to finish the date…');
+      datePending = async function () {
+        datePending = null; clearTimeout(dateTimer);
+        if (!L.home) return;
+        if (which === 'h-date') {
+          if (!dv || dv === L.home.date) return;
+          try { await loadHome(dv); paintHome(); } catch (e) { fail(e, 'Could not load that date.'); }
+        } else {
+          var H = L.home;
+          if ((dv || null) === (H.prep || null)) return;
+          await hmTry(async function () { await ensureReunion(); A.must(await sb.from('reunions').update({ prep_date: dv || null }).eq('meeting_date', H.date)); H.prep = dv || null; await loadChefAtt(); });
+          paintHome();
+        }
+      };
+      dateTimer = setTimeout(datePending, 5000);
       return;
-    }
-    if (tg.id === 'h-prep' && L.home) {
-      var H = L.home;
-      await hmTry(async function () { await ensureReunion(); A.must(await sb.from('reunions').update({ prep_date: tg.value || null }).eq('meeting_date', H.date)); H.prep = tg.value || null; await loadChefAtt(); });
-      paintHome(); return;
     }
     if (ev.target.id === 'ph-cam' || ev.target.id === 'ph-pick') { var f = ev.target.files && ev.target.files[0]; ev.target.value = ''; onPhotoFile(f); return; }
     var t = ev.target, k = t.getAttribute && t.getAttribute('data-l-input'); if (!k || !t.value) return;
@@ -946,6 +961,11 @@
       if (k === 'givedate') { L.giveDate = t.value; L.sel = {}; await loadGive(); paintGive(); }
       else if (k === 'attdate') { L.attDate = t.value; await loadAtt(); paintAtt(); }
     } catch (e) { fail(e, 'Could not load that date.'); }
+  });
+
+  app.addEventListener('focusout', function (ev) {
+    var id = ev.target && ev.target.id;
+    if ((id === 'h-date' || id === 'h-prep') && datePending) datePending();
   });
 
   A.leader = { route: route, reset: reset };
