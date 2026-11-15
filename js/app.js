@@ -114,6 +114,7 @@
     cup: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>',
     people: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>',
     gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="18" r="2" fill="currentColor"/></svg>',
+    chef: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
     back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>'
   };
   function outBtn() {
@@ -129,7 +130,7 @@
       return '<a href="' + href + '"' + (active === key ? ' aria-current="page"' : '') + '>' + icon + label + '</a>';
     }
     return '<nav class="nav">' + a('#/ranking', 'ranking', ICON.cup, 'Ranking') +
-      a('#/equipiers', 'equipiers', ICON.people, 'Equipiers') +
+      a('#/equipiers', 'equipiers', ICON.people, 'Equipiers') + a('#/chefs', 'chefs', ICON.chef, 'Chef') +
       (S.leader ? a('#/leader', 'leader', ICON.gear, 'Leader') : '') + '</nav>';
   }
   function errorView(msg) {
@@ -191,6 +192,20 @@
       '<div class="sheet">' + (rows || (items.length ? '' : '<p class="empty">No equipiers yet.</p>')) + '</div></div>' + nav('ranking');
   }
 
+  async function renderChefs() {
+    var rows = must(await sb.from('chef_directory').select('id,name,role,phone,photo_path,is_legion,sort_order'));
+    rows.sort(function (a, b) { return (b.is_legion - a.is_legion) || (a.sort_order - b.sort_order) || a.name.localeCompare(b.name); });
+    await signPhotos(rows.map(function (c) { return c.photo_path; }));
+    var cards = rows.map(function (c, i) {
+      var tel = c.phone ? String(c.phone).replace(/[^\d+]/g, '') : '';
+      return '<div class="dircard' + (c.is_legion ? ' legion' : '') + '">' + avatar({ id: i + 1, name: c.name, photo_path: c.photo_path }, 64, 24) +
+        '<div class="chtxt">' + (c.is_legion ? '<span class="legbadge">Chef du Légion</span>' : '') + '<b>' + esc(c.name) + '</b>' +
+        (c.role ? '<span class="chrole">' + esc(c.role) + '</span>' : '') +
+        (c.phone ? '<a href="tel:' + esc(tel) + '">' + esc(c.phone) + '</a>' : '') + '</div></div>';
+    }).join('');
+    app.innerHTML = header('Chefs') + '<div class="bar"><span class="sub">Our chefs</span><span class="count">' + rows.length + '</span></div>' +
+      '<div class="sheet" style="margin-top:12px"><div class="dirlist">' + (cards || '<p class="empty">No chefs to show yet.</p>') + '</div></div>' + nav('chefs');
+  }
   async function renderEquipiers() {
     await loadCore();
     var list = S.board.filter(function (b) { return S.grade === 'all' || b.grade === S.grade; })
@@ -253,6 +268,7 @@
       }
       var h = location.hash.replace(/^#\/?/, '').split('/');
       if (h[0] === 'equipiers') await renderEquipiers();
+      else if (h[0] === 'chefs') await renderChefs();
       else if (h[0] === 'equipier' && h[1]) await renderProfile(h[1]);
       else if (h[0] === 'leader' && S.leader && window.AF.leader) await window.AF.leader.route(h.slice(1));
       else await renderRanking();

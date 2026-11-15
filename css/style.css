@@ -371,3 +371,12 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 .legbadge{align-self:flex-start;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:2px 8px;border-radius:999px;background:var(--ink);color:var(--orange)}
 .legrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:#fff}
 .legrow>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.chrow{display:flex;align-items:stretch;gap:6px}.chrow .chcard{flex:1;min-width:0}
+.chmove{display:flex;flex-direction:column;gap:4px;justify-content:center}
+.chmove button{width:44px;height:44px;border-radius:12px;border:1.5px solid #D9CBBD;background:#fff;color:var(--ink);font-size:14px;cursor:pointer}
+.chmove button:disabled{opacity:.35;cursor:default}
+.dirlist{display:flex;flex-direction:column;gap:10px;padding:12px 0 20px}
+.dircard{display:flex;align-items:center;gap:14px;padding:12px;border-radius:16px;border:1px solid var(--line);background:#fff}
+.dircard.legion{border:2px solid var(--orange);background:#FFF6EC}
+.dircard .chtxt a{color:var(--ink);font-size:15px;font-weight:600;text-decoration:underline;min-height:24px}
+@media (min-width:900px){.dirlist{display:grid;grid-template-columns:1fr 1fr;gap:12px}.dircard.legion{grid-column:1/-1}}

@@ -575,23 +575,40 @@
   }
   async function loadChefs(force) {
     if (L.chefs && !force) return;
-    L.chefs = A.must(await sb.from('chefs').select('id,name,role,phone,note,photo_path,active,is_legion,description').order('name'));
-    L.chefs.sort(function (a, b) { return (b.is_legion - a.is_legion) || a.name.localeCompare(b.name); });
+    L.chefs = A.must(await sb.from('chefs').select('id,name,role,phone,note,photo_path,active,is_legion,description,sort_order').order('name'));
+    L.chefs.sort(function (a, b) { return (b.is_legion - a.is_legion) || (a.sort_order - b.sort_order) || a.name.localeCompare(b.name); });
     await A.signPhotos(L.chefs.map(function (c) { return c.photo_path; }));
   }
   function paintChefs() {
     var list = L.chefs.map(function (c) {
       var txt = c.is_legion ? c.description : c.note;
-      return '<a class="chcard' + (c.is_legion ? ' legion' : '') + '" href="#/leader/chef/' + c.id + '">' + cav(c, 56, 22) +
+      var rest = L.chefs.filter(function (x) { return !x.is_legion; }), k = rest.indexOf(c);
+      var mv = c.is_legion ? '' : '<div class="chmove"><button data-l="chmv" data-id="' + c.id + '" data-v="-1" aria-label="Move ' + esc(c.name) + ' up"' + (k === 0 ? ' disabled' : '') + '>▲</button>' +
+        '<button data-l="chmv" data-id="' + c.id + '" data-v="1" aria-label="Move ' + esc(c.name) + ' down"' + (k === rest.length - 1 ? ' disabled' : '') + '>▼</button></div>';
+      return '<div class="chrow"><a class="chcard' + (c.is_legion ? ' legion' : '') + '" href="#/leader/chef/' + c.id + '">' + cav(c, 56, 22) +
         '<span class="chtxt">' + (c.is_legion ? '<span class="legbadge">Chef du Légion</span>' : '') + '<b>' + esc(c.name) + '</b>' + (c.role ? '<span class="chrole">' + esc(c.role) + '</span>' : '') +
         (c.phone ? '<span class="mut sm">' + esc(c.phone) + '</span>' : '') +
-        (txt ? '<span class="chnote">' + esc(txt) + '</span>' : '') + '</span></a>';
+        (txt ? '<span class="chnote">' + esc(txt) + '</span>' : '') + '</span></a>' + mv + '</div>';
     }).join('') || '<p class="empty">No chefs yet. Tap Add a chef.</p>';
     var inner = '<div class="lrow chtop"><span class="lockchip">' + LOCK + 'Leaders only</span>' +
       '<a class="addbtn" href="#/leader/chef/new"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a chef</a></div>' +
-      '<span class="mut sm">Equipiers never see this page. These chefs are also used for Chefs attendance on Home.</span>' +
+      '<span class="mut sm">Use the arrows to arrange the chefs. Equipiers see only the photo, role and phone, in this order, with the Chef du Légion always first. Notes and attendance stay private.</span>' +
       '<div class="chlist">' + list + '</div>';
     put(shell('chefs', 'Chefs', inner));
+  }
+  async function moveChef(id, dir) {
+    var rest = L.chefs.filter(function (x) { return !x.is_legion; }), k = rest.findIndex(function (c) { return c.id === id; }), j = k + dir;
+    if (k < 0 || j < 0 || j >= rest.length || L.busy) return;
+    L.busy = true;
+    var t = rest[k]; rest[k] = rest[j]; rest[j] = t;
+    try {
+      await Promise.all(rest.map(function (c, i) {
+        if (c.sort_order === i + 1) return null;
+        return sb.from('chefs').update({ sort_order: i + 1 }).eq('id', c.id).then(function (r) { A.must(r); c.sort_order = i + 1; });
+      }));
+    } catch (e) { fail(e); }
+    L.chefs.sort(function (a, b) { return (b.is_legion - a.is_legion) || (a.sort_order - b.sort_order) || a.name.localeCompare(b.name); });
+    L.busy = false; paintChefs();
   }
   async function loadChef(arg) {
     var id = arg === 'new' ? null : arg;
@@ -656,7 +673,10 @@
       var id = E.id;
       if (leg) { var o = otherLegion(); if (o) A.must(await sb.from('chefs').update({ is_legion: false }).eq('id', o.id)); }
       if (id) A.must(await sb.from('chefs').update(payload).eq('id', id));
-      else id = A.must(await sb.from('chefs').insert(payload).select('id').single()).id;
+      else {
+        payload.sort_order = L.chefs.reduce(function (m, c) { return Math.max(m, c.sort_order || 0); }, 0) + 1;
+        id = A.must(await sb.from('chefs').insert(payload).select('id').single()).id;
+      }
       if (E.pending) {
         try {
           var np = await storePhoto(id, E.pending, 'chefs/');
@@ -893,6 +913,7 @@
     else if (act === 'hcopy') homeCopy();
     else if (act === 'hch') homeChef(t.getAttribute('data-id'), v);
     else if (act === 'chtab') { keepChefFields(); L.edit.tab = v; paintChef(); }
+    else if (act === 'chmv') moveChef(t.getAttribute('data-id'), Number(v));
     else if (act === 'chleg') { keepChefFields(); L.edit.p.is_legion = !L.edit.p.is_legion; if (L.edit.p.is_legion) L.edit.tab = 'd'; paintChef(); }
     else if (act === 'savechef') saveChef();
     else if (act === 'chdelask') { keepChefFields(); L.edit.delAsk = true; paintChef(); }
