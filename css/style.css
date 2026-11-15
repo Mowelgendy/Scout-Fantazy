@@ -325,3 +325,23 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 .delbox{background:#FBE3DF;border:1.5px solid var(--red);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;font-size:13px;color:#7A1F14}
 .delbox b{font-size:15px}
 .lcta.dangerfill{background:var(--red)}
+
+/* Chefs (leaders only) */
+.chtop{align-items:center;justify-content:space-between;gap:10px}
+.lockchip{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 14px;border-radius:999px;border:1.5px solid var(--red);background:#fff;color:var(--red);font-size:13px;font-weight:600}
+.chlist{display:grid;gap:10px;grid-template-columns:1fr}
+.chcard{display:flex;align-items:flex-start;gap:12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.chcard .av{flex:none}
+.chtxt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.chtxt>b{font-size:16px}
+.chrole{font-size:13px;font-weight:600;color:#B34F00}
+.chnote{font-size:12px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chhead{display:flex;align-items:center;gap:14px}
+.chname{font-size:26px;line-height:1;text-transform:uppercase;letter-spacing:.02em}
+.chtabs .sb[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.atiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.atile{display:flex;flex-direction:column;gap:2px;padding:10px 6px;border-radius:12px}
+.atile b{font-size:32px;line-height:1}.atile span{font-size:12px;font-weight:600}
+.atile.o{background:var(--orange);color:var(--ink)}.atile.t{background:#F2C28C;color:var(--ink)}
+.atile.x{background:#EADFD3;color:var(--ink)}.atile.r{background:var(--red);color:#fff}
+@media (min-width:900px){.chlist{grid-template-columns:repeat(2,1fr)}}

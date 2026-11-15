@@ -17,7 +17,8 @@
       att: null, attDate: A.todayIso(),
       q: '', grade: 'all', birthdays: [],
       addRule: false, ruleErr: '', delRule: null,
-      edit: null, busy: false
+      edit: null, busy: false,
+      chefs: null
     };
   }
 
@@ -41,7 +42,7 @@
       A.outBtn().replace('class="out"', 'class="out onlym"') + '</div>' +
       '<nav class="ltabs">' + tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/attendance', 'attendance', 'Attendance') +
       tab('#/leader', 'give', 'Give points') + tab('#/leader/rules', 'rules', 'Rules') +
-      '<a class="ltab lview" href="#/ranking">Ranking</a>' + tab('#/leader/safety', 'safety', 'Data export') + '</nav>' +
+      '<a class="ltab lview" href="#/ranking">Ranking</a>' + tab('#/leader/chefs', 'chefs', 'Chefs') + tab('#/leader/safety', 'safety', 'Data export') + '</nav>' +
       '<div class="lfoot"><img src="assets/hearts.svg" alt="À Coeurs Vaillants logo"><button class="signout" data-act="logout">Sign out</button></div>' +
       '</aside><main class="lmain"><h1 class="ltitle">' + esc(title) + '</h1><div class="lbody">' + inner + '</div></main></div>';
   }
@@ -266,12 +267,12 @@
     var E = L.edit, p = E.p, has = !!(E.preview || (p.photo_path && A.photoUrl(p)));
     var pic = E.preview
       ? '<div class="av" style="width:88px;height:88px;background:#1A1411"><img src="' + esc(E.preview) + '" alt=""></div>'
-      : (E.id ? av(p, 88, 34) : '<div class="av" style="width:88px;height:88px;background:#F2C28C;color:#1A1411;font-size:34px">+</div>');
+      : (E.id ? (E.kind === 'chef' ? cav(p, 88, 34) : av(p, 88, 34)) : '<div class="av" style="width:88px;height:88px;background:#F2C28C;color:#1A1411;font-size:34px">+</div>');
     var dis = E.photoBusy ? ' disabled' : '';
     return pic + '<div class="ph"><div class="two" style="gap:8px">' +
       '<button class="lbtn" data-l="photo-cam"' + dis + '>Take photo</button><button class="lbtn" data-l="photo-pick"' + dis + '>Choose photo</button></div>' +
       (has && E.id ? '<button class="linkbtn sm" style="padding:0;min-height:36px;text-align:left;color:#A63628" data-l="photo-del"' + dis + '>Remove photo</button>' : '') +
-      '<span class="mut sm">' + (E.photoBusy ? 'Uploading…' : 'Photos are shrunk to a small square and visible to everyone in the app.') + '</span>' +
+      '<span class="mut sm">' + (E.photoBusy ? 'Uploading…' : (E.kind === 'chef' ? 'Photos are shrunk to a small square. Only leaders can see chef photos.' : 'Photos are shrunk to a small square and visible to everyone in the app.')) + '</span>' +
       '<input type="file" id="ph-cam" accept="image/*" capture="user" hidden><input type="file" id="ph-pick" accept="image/*" hidden></div>';
   }
   function repaintPhoto() { var el = document.getElementById('photorow'); if (el) el.innerHTML = photoRowHtml(); }
@@ -289,8 +290,8 @@
     c.getContext('2d').drawImage(bmp, (w - side) / 2, (h - side) / 2, side, side, 0, 0, size, size);
     return await new Promise(function (ok, no) { c.toBlob(function (b) { b ? ok(b) : no(new Error('encode failed')); }, 'image/jpeg', 0.85); });
   }
-  async function storePhoto(id, blob) {
-    var path = id + '-' + Date.now() + '.jpg';
+  async function storePhoto(id, blob, prefix) {
+    var path = (prefix || '') + id + '-' + Date.now() + '.jpg';
     var up = await sb.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
     if (up.error) throw up.error;
     return path;
@@ -304,9 +305,10 @@
       if (!E.id) { // new equipier: keep it until the equipier is saved
         E.pending = blob; if (E.preview) URL.revokeObjectURL(E.preview); E.preview = URL.createObjectURL(blob);
       } else {
-        var old = E.p.photo_path, path = await storePhoto(E.id, blob);
-        A.must(await sb.from('equipiers').update({ photo_path: path }).eq('id', E.id));
-        E.p.photo_path = path; var mine = personById(E.id); if (mine) mine.photo_path = path;
+        var chef = E.kind === 'chef';
+        var old = E.p.photo_path, path = await storePhoto(E.id, blob, chef ? 'chefs/' : '');
+        A.must(await sb.from(chef ? 'chefs' : 'equipiers').update({ photo_path: path }).eq('id', E.id));
+        E.p.photo_path = path; var mine = chef ? chefById(E.id) : personById(E.id); if (mine) mine.photo_path = path;
         await A.signPhotos([path]); await dropPhoto(old); A.resetData(); A.toast('Photo saved');
       }
     } catch (e) { fail(e, 'Could not upload the photo: ' + (e && e.message ? e.message : e)); }
@@ -344,8 +346,9 @@
     E.photoBusy = true; repaintPhoto();
     try {
       var old = E.p.photo_path;
-      A.must(await sb.from('equipiers').update({ photo_path: null }).eq('id', E.id));
-      E.p.photo_path = null; var mine = personById(E.id); if (mine) mine.photo_path = null;
+      var chef = E.kind === 'chef';
+      A.must(await sb.from(chef ? 'chefs' : 'equipiers').update({ photo_path: null }).eq('id', E.id));
+      E.p.photo_path = null; var mine = chef ? chefById(E.id) : personById(E.id); if (mine) mine.photo_path = null;
       await dropPhoto(old); A.resetData(); A.toast('Photo removed');
     } catch (e) { fail(e); }
     E.photoBusy = false; repaintPhoto();
@@ -562,8 +565,116 @@
     put(shell('safety', 'Data sheet', inner));
   }
 
+
+  // ---------- CHEFS (leaders only) ----------
+  var LOCK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A63628" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  function chefById(id) { return (L.chefs || []).find(function (c) { return c.id === id; }); }
+  function cav(c, size, font) {
+    var i = (L.chefs || []).findIndex(function (x) { return x.id === c.id; });
+    return A.avatar({ id: i < 0 ? 0 : i + 1, name: c.name || '+', photo_path: c.photo_path }, size, font);
+  }
+  async function loadChefs(force) {
+    if (L.chefs && !force) return;
+    L.chefs = A.must(await sb.from('chefs').select('id,name,role,phone,note,photo_path,active').order('name'));
+    await A.signPhotos(L.chefs.map(function (c) { return c.photo_path; }));
+  }
+  function paintChefs() {
+    var list = L.chefs.map(function (c) {
+      return '<a class="chcard" href="#/leader/chef/' + c.id + '">' + cav(c, 56, 22) +
+        '<span class="chtxt"><b>' + esc(c.name) + '</b>' + (c.role ? '<span class="chrole">' + esc(c.role) + '</span>' : '') +
+        (c.phone ? '<span class="mut sm">' + esc(c.phone) + '</span>' : '') +
+        (c.note ? '<span class="chnote">' + esc(c.note) + '</span>' : '') + '</span></a>';
+    }).join('') || '<p class="empty">No chefs yet. Tap Add a chef.</p>';
+    var inner = '<div class="lrow chtop"><span class="lockchip">' + LOCK + 'Leaders only</span>' +
+      '<a class="addbtn" href="#/leader/chef/new"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a chef</a></div>' +
+      '<span class="mut sm">Equipiers never see this page. These chefs are also used for Chefs attendance on Home.</span>' +
+      '<div class="chlist">' + list + '</div>';
+    put(shell('chefs', 'Chefs', inner));
+  }
+  async function loadChef(arg) {
+    var id = arg === 'new' ? null : arg;
+    var c = id ? chefById(id) : null;
+    L.edit = { kind: 'chef', id: id, p: c || {}, tab: 'd', confirm: false, missing: !!id && !c, stats: {} };
+    if (id && c) {
+      var rows = A.must(await sb.from('chef_attendance_summary').select('kind,attended,late,excused,absent').eq('chef_id', id));
+      rows.forEach(function (r) { if (r.kind) L.edit.stats[r.kind] = r; });
+    }
+  }
+  function keepChefFields() {
+    var E = L.edit; if (!E || E.kind !== 'chef' || !document.getElementById('c-name')) return;
+    E.p.name = val('c-name'); E.p.role = val('c-role'); E.p.phone = val('c-phone'); E.p.note = val('c-note');
+  }
+  function statBlock(title, r) {
+    r = r || { attended: 0, late: 0, excused: 0, absent: 0 };
+    var total = r.attended + r.excused + r.absent;
+    function tile(n, label, cls) { return '<div class="atile ' + cls + '"><b class="display">' + n + '</b><span>' + label + '</span></div>'; }
+    return '<div class="lcard"><h2 class="lh2">' + title + '</h2><b>' + (total ? 'Attended ' + r.attended + ' of ' + total + ' (' + Math.round(r.attended * 100 / total) + '%)' : 'No attendance recorded yet') + '</b>' +
+      '<div class="atiles">' + tile(r.attended, 'Attended', 'o') + tile(r.late, 'Late', 't') + tile(r.excused, 'Excused', 'x') + tile(r.absent, 'Absent', 'r') + '</div></div>';
+  }
+  function paintChef() {
+    var E = L.edit;
+    if (E.missing) { put(shell('chefs', 'Edit chef', '<p class="empty">Chef not found.</p><a class="back dark" href="#/leader/chefs">Back to chefs</a>')); return; }
+    var p = E.p, isNew = !E.id;
+    var head = isNew ? '' : '<div class="chhead">' + (E.preview ? '<div class="av" style="width:72px;height:72px;background:#1A1411"><img src="' + esc(E.preview) + '" alt=""></div>' : cav(p, 72, 28)) +
+      '<div class="chtxt"><b class="display chname">' + esc(p.name || '') + '</b><span class="chrole">' + esc(p.role || 'No role yet') + '</span></div></div>' +
+      '<div class="two chtabs"><button class="sb" data-l="chtab" data-v="d" aria-pressed="' + (E.tab === 'd') + '">Details</button><button class="sb" data-l="chtab" data-v="a" aria-pressed="' + (E.tab === 'a') + '">Attendance</button></div>';
+    var body;
+    if (!isNew && E.tab === 'a') {
+      body = statBlock('Preparation day', E.stats.preparation) + statBlock('Reunion', E.stats.reunion) +
+        '<span class="mut sm">Counted from the Chefs attendance on Home. Late chefs are counted inside Attended.</span>';
+    } else {
+      body = '<div class="photorow" id="photorow">' + photoRowHtml() + '</div>' +
+        fld('c-name', 'Name', p.name || '', 'autocomplete="off"') + fld('c-role', 'Role', p.role || '', 'placeholder="For example: Group leader"') +
+        fld('c-phone', 'Phone number', p.phone || '', 'inputmode="tel"') +
+        '<div class="field"><label for="c-note">Note <span class="mut">(leaders only)</span></label><textarea id="c-note" rows="4">' + esc(p.note || '') + '</textarea></div>';
+    }
+    var bar = (E.tab === 'a' && !isNew) ? '' : '<div class="formbar"><button class="lcta" data-l="savechef"' + (L.busy ? ' disabled' : '') + '>' + (L.busy ? 'Saving…' : (isNew ? 'Add chef' : 'Save changes')) + '</button>' +
+      (isNew ? '' : (E.delAsk
+        ? '<div class="delbox"><b>Delete ' + esc(p.name) + ' forever?</b><span>This also deletes all their attendance records and photo. It cannot be undone.</span><div class="two"><button class="lbtn" data-l="chdelno">Cancel</button><button class="lcta slim dangerfill" data-l="chdelyes"' + (L.busy ? ' disabled' : '') + '>' + (L.busy ? 'Deleting…' : 'Yes, delete forever') + '</button></div></div>'
+        : '<button class="dangerbtn" data-l="chdelask">Delete this chef</button>')) + '</div>';
+    put(shell('chefs', isNew ? 'Add chef' : 'Edit chef', '<a class="back dark" href="#/leader/chefs">← Chefs</a><div class="lform">' + head + body + bar + '</div>'));
+  }
+  async function saveChef() {
+    var E = L.edit; if (L.busy) return;
+    keepChefFields();
+    var name = (E.p.name || '').trim();
+    if (!name) { A.toast('Please enter a name.', true); return; }
+    var payload = { name: name, role: nval(E.p.role), phone: nval(E.p.phone), note: nval(E.p.note) };
+    L.busy = true; paintChef();
+    try {
+      var id = E.id;
+      if (id) A.must(await sb.from('chefs').update(payload).eq('id', id));
+      else id = A.must(await sb.from('chefs').insert(payload).select('id').single()).id;
+      if (E.pending) {
+        try {
+          var np = await storePhoto(id, E.pending, 'chefs/');
+          A.must(await sb.from('chefs').update({ photo_path: np }).eq('id', id));
+        } catch (pe) { console.error(pe); A.toast('Chef saved, but the photo failed. Open Edit to retry.', true); }
+        E.pending = null;
+      }
+      await loadChefs(true);
+      A.toast(E.id ? 'Changes saved' : 'Chef added');
+      L.busy = false; location.hash = '#/leader/chefs';
+      return;
+    } catch (e) { fail(e); }
+    L.busy = false; paintChef();
+  }
+  async function deleteChef() {
+    var E = L.edit; if (L.busy || !E.id) return;
+    L.busy = true; paintChef();
+    try {
+      A.must(await sb.from('chefs').delete().eq('id', E.id));
+      await dropPhoto(E.p.photo_path);
+      await loadChefs(true);
+      A.toast('Chef deleted');
+      L.busy = false; location.hash = '#/leader/chefs';
+      return;
+    } catch (e) { fail(e); }
+    L.busy = false; paintChef();
+  }
+
   // ---------- routing ----------
-  var painters = { give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules, safety: paintSafety, emergency: paintEmergency };
+  var painters = { give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules, chefs: paintChefs, chef: paintChef, safety: paintSafety, emergency: paintEmergency };
   async function route(parts) {
     var p = parts[0] || 'give';
     closeCam();
@@ -573,6 +684,8 @@
     else if (p === 'equipiers') { await loadEquipiers(); }
     else if (p === 'equipier') { await loadEdit(parts[1]); }
     else if (p === 'rules') { /* data already loaded */ }
+    else if (p === 'chefs') { await loadChefs(true); }
+    else if (p === 'chef') { await loadChefs(); await loadChef(parts[1]); }
     else if (p === 'safety' || p === 'emergency') { await loadPrivate(); }
     else { cur.name = 'give'; await loadGive(); }
     (painters[cur.name] || paintGive)();
@@ -615,6 +728,11 @@
     else if (act === 'photo-pick') { var c2 = document.getElementById('ph-pick'); if (c2) c2.click(); }
     else if (act === 'photo-del') removePhoto();
     else if (act === 'rdel') delRule(id);
+    else if (act === 'chtab') { keepChefFields(); L.edit.tab = v; paintChef(); }
+    else if (act === 'savechef') saveChef();
+    else if (act === 'chdelask') { keepChefFields(); L.edit.delAsk = true; paintChef(); }
+    else if (act === 'chdelno') { L.edit.delAsk = false; paintChef(); }
+    else if (act === 'chdelyes') deleteChef();
   });
   app.addEventListener('input', function (ev) {
     var t = ev.target, k = t.getAttribute && t.getAttribute('data-l-input'); if (!k) return;
