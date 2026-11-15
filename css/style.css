@@ -345,3 +345,24 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 .atile.o{background:var(--orange);color:var(--ink)}.atile.t{background:#F2C28C;color:var(--ink)}
 .atile.x{background:#EADFD3;color:var(--ink)}.atile.r{background:var(--red);color:#fff}
 @media (min-width:900px){.chlist{grid-template-columns:repeat(2,1fr)}}
+
+/* Home (leaders only) */
+.hdate{background:var(--ink);color:#fff;border-radius:18px;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.hdtext{font-size:36px;line-height:1.05;letter-spacing:.01em;color:var(--orange)}
+.hdrow{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.hcount{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;background:#fff;color:var(--ink);font-size:14px;font-weight:600}
+.hdlab{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#E2D6CB}
+.hdlab.dark{flex-direction:row;align-items:center;justify-content:space-between;font-size:13px;color:var(--ink)}
+.hdlab input{height:44px;border:1.5px solid #fff;border-radius:12px;padding:0 10px;font-size:15px;background:#fff;color:var(--ink);font-family:inherit}
+.hdlab.dark input{border-color:#D9CBBD}
+.ttrow{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid var(--line2)}
+.ttime,.ttwho{align-items:center;gap:6px}
+.ttrow input{height:44px;border:1.5px solid #D9CBBD;border-radius:12px;padding:0 10px;font-size:15px;background:#fff;color:var(--ink);font-family:inherit;min-width:0;width:100%;box-sizing:border-box}
+.ttrow .f3{flex:3!important}.ttrow .f2{flex:2!important}
+.ttime>input{flex:1}.ttdel{flex:none!important;width:44px;height:44px;border:0;border-radius:10px;background:transparent;display:flex;align-items:center;justify-content:center}
+.hchef{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-top:1px solid var(--line2)}
+.hst{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.hst .sb{font-size:13px;min-height:44px;padding:0 2px}
+.sb.l[aria-pressed=true]{background:var(--tan);border-color:var(--ink)}
+.hnote{padding:12px 14px;font-size:16px;line-height:1.45;resize:none;box-sizing:border-box;border:1.5px solid #D9CBBD;border-radius:12px;background:var(--paper);color:var(--ink);font-family:inherit;width:100%}
+@media (min-width:900px){.hdate{max-width:900px}.ttrow{flex-direction:row;align-items:center}.ttime{flex:0 0 330px}.ttwho{flex:1}}

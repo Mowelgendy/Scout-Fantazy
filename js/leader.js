@@ -18,7 +18,7 @@
       q: '', grade: 'all', birthdays: [],
       addRule: false, ruleErr: '', delRule: null,
       edit: null, busy: false,
-      chefs: null
+      chefs: null, home: null, homeDate: null
     };
   }
 
@@ -40,8 +40,8 @@
       '<div class="lhead"><img class="logo" src="assets/ardents.jpg" alt="Ardents Toujours logo">' +
       '<div class="t"><b>Leader dashboard</b><span>Signed in as Leaders</span></div>' +
       A.outBtn().replace('class="out"', 'class="out onlym"') + '</div>' +
-      '<nav class="ltabs">' + tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/attendance', 'attendance', 'Attendance') +
-      tab('#/leader', 'give', 'Give points') + tab('#/leader/rules', 'rules', 'Rules') +
+      '<nav class="ltabs">' + tab('#/leader', 'home', 'Home') + tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/attendance', 'attendance', 'Attendance') +
+      tab('#/leader/give', 'give', 'Give points') + tab('#/leader/rules', 'rules', 'Rules') +
       '<a class="ltab lview" href="#/ranking">Ranking</a>' + tab('#/leader/chefs', 'chefs', 'Chefs') + tab('#/leader/safety', 'safety', 'Data export') + '</nav>' +
       '<div class="lfoot"><img src="assets/hearts.svg" alt="À Coeurs Vaillants logo"><button class="signout" data-act="logout">Sign out</button></div>' +
       '</aside><main class="lmain"><h1 class="ltitle">' + esc(title) + '</h1><div class="lbody">' + inner + '</div></main></div>';
@@ -673,22 +673,166 @@
     L.busy = false; paintChef();
   }
 
+
+  // ---------- HOME (leaders only) ----------
+  function dayDiff(iso) {
+    var a = new Date(iso + 'T00:00:00'), b = new Date(A.todayIso() + 'T00:00:00');
+    return Math.round((a - b) / 86400000);
+  }
+  function countdown(iso) {
+    var d = dayDiff(iso);
+    if (d === 0) return 'Today';
+    if (d === 1) return 'Tomorrow';
+    if (d > 1) return 'In ' + d + ' days';
+    if (d === -1) return 'Yesterday';
+    return Math.abs(d) + ' days ago';
+  }
+  async function loadHome(date) {
+    var all = A.must(await sb.from('reunions').select('meeting_date,prep_date,note').order('meeting_date'));
+    var today = A.todayIso();
+    if (!date) {
+      var next = all.find(function (r) { return r.meeting_date >= today; });
+      date = next ? next.meeting_date : (all.length ? all[all.length - 1].meeting_date : today);
+    }
+    var row = all.find(function (r) { return r.meeting_date === date; }) || null;
+    var prev = null; all.forEach(function (r) { if (r.meeting_date < date) prev = r.meeting_date; });
+    await loadChefs();
+    var H = { date: date, exists: !!row, prep: row ? row.prep_date : null, note: row ? (row.note || '') : '', tab: (L.home && L.home.date === date) ? L.home.tab : 'reunion', prevDate: prev, rows: [], chefAtt: {}, eq: null, saving: '' };
+    if (row) H.rows = A.must(await sb.from('timetable_rows').select('id,position,time_from,time_to,charge,chef_name').eq('meeting_date', date).order('position'));
+    var eq = A.must(await sb.from('attendance').select('status,is_late').eq('meeting_date', date));
+    H.eq = eq.length ? { present: 0, late: 0, excused: 0, absent: 0, total: eq.length } : null;
+    eq.forEach(function (r) {
+      if (r.status === 'present') { H.eq.present++; if (r.is_late) H.eq.late++; }
+      else if (r.status === 'absent_excused') H.eq.excused++; else H.eq.absent++;
+    });
+    L.home = H; L.homeDate = date;
+    await loadChefAtt();
+  }
+  function evDate() { var H = L.home; return H.tab === 'reunion' ? H.date : H.prep; }
+  async function loadChefAtt() {
+    var H = L.home, d = evDate(); H.chefAtt = {};
+    if (!d) return;
+    var rows = A.must(await sb.from('chef_attendance').select('chef_id,status').eq('kind', H.tab).eq('event_date', d));
+    rows.forEach(function (r) { H.chefAtt[r.chef_id] = r.status; });
+  }
+  function hsave(txt) {
+    if (L.home) L.home.saving = txt;
+    var el = document.getElementById('hmsave'); if (el) el.textContent = txt;
+  }
+  async function ensureReunion() {
+    var H = L.home; if (H.exists) return;
+    A.must(await sb.from('reunions').upsert({ meeting_date: H.date }, { onConflict: 'meeting_date' }));
+    H.exists = true;
+  }
+  function t5(v) { return v ? String(v).slice(0, 5) : ''; }
+  function paintHome() {
+    var H = L.home, today = A.todayIso();
+    var tile = function (n, label, cls) { return '<div class="atile ' + cls + '"><b class="display">' + n + '</b><span>' + label + '</span></div>'; };
+    var active = activePeople().length;
+    var eqHtml = H.eq
+      ? '<div class="atiles">' + tile(H.eq.present, 'Present', 'o') + tile(H.eq.late, 'Late', 't') + tile(H.eq.excused, 'Excused', 'x') + tile(H.eq.absent, 'Absent', 'r') + '</div>' +
+        '<span class="mut sm">' + H.eq.total + ' recorded out of ' + active + ' active equipiers. Late equipiers are counted inside Present.</span>'
+      : '<p class="empty" style="padding:4px 0">Attendance has not been recorded for this date yet.</p><a class="back dark" href="#/leader/attendance">Open Attendance</a>';
+    var rows = H.rows.map(function (r) {
+      return '<div class="ttrow" data-row="' + r.id + '"><div class="two ttime">' +
+        '<input type="time" aria-label="From" data-hm="from" data-id="' + r.id + '" value="' + t5(r.time_from) + '"><span class="mut sm" aria-hidden="true">to</span>' +
+        '<input type="time" aria-label="To" data-hm="to" data-id="' + r.id + '" value="' + t5(r.time_to) + '">' +
+        '<button class="ttdel" data-l="hrdel" data-v="' + r.id + '" aria-label="Remove this row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A63628" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></div>' +
+        '<div class="two ttwho"><input class="f3" aria-label="Charge" placeholder="Charge" data-hm="charge" data-id="' + r.id + '" value="' + esc(r.charge || '') + '">' +
+        '<input class="f2" aria-label="Chef du Charge" placeholder="Chef du Charge" list="chefnames" data-hm="chef" data-id="' + r.id + '" value="' + esc(r.chef_name || '') + '"></div></div>';
+    }).join('') || '<p class="empty" style="padding:4px 0">No rows yet. Add your first one.</p>';
+    var copy = (!H.rows.length && H.prevDate) ? '<button class="linkbtn sm" data-l="hcopy" style="padding:0;text-align:left">Copy the timetable of ' + esc(A.fmtShort(H.prevDate)) + '</button>' : '';
+    var names = L.chefs.map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join('');
+    var marked = L.chefs.filter(function (c) { return H.chefAtt[c.id]; }).length;
+    var d = evDate(), prepMissing = H.tab === 'preparation' && !H.prep;
+    function st(c, v, cls, label) { return '<button class="sb ' + cls + '" data-l="hch" data-id="' + c.id + '" data-v="' + v + '" aria-pressed="' + (H.chefAtt[c.id] === v) + '">' + label + '</button>'; }
+    var chefRows = prepMissing ? '' : L.chefs.map(function (c) {
+      return '<div class="hchef"><div class="prow" style="padding:0;border:0">' + cav(c, 40, 16) + '<span class="nm"><b>' + esc(c.name) + '</b>' + (c.role ? '<span>' + esc(c.role) + '</span>' : '') + '</span></div>' +
+        '<div class="hst">' + st(c, 'present', 'p', 'Present') + st(c, 'late', 'l', 'Late') + st(c, 'excused', 'e', 'Excused') + st(c, 'absent', 'a', 'Absent') + '</div></div>';
+    }).join('') || '<p class="empty">No chefs yet. <a href="#/leader/chef/new" style="text-decoration:underline">Add a chef</a>.</p>';
+    var inner = '<datalist id="chefnames">' + names + '</datalist>' +
+      '<div class="hdate"><span class="lh2" style="color:#E2D6CB">Reunion date</span><b class="display hdtext">' + esc(A.fmtLong(H.date)) + '</b>' +
+      '<div class="hdrow"><span class="hcount">' + countdown(H.date) + '</span><label class="hdlab">Change the date<input type="date" id="h-date" value="' + H.date + '"></label></div></div>' +
+      '<div class="lcard flat"><h2 class="lh2">Equipiers at this reunion</h2>' + eqHtml + '</div>' +
+      '<div class="lcard flat"><div class="lrow"><h2 class="lh2">Timetable</h2><span class="mut sm" id="hmsave" aria-live="polite">' + esc(H.saving || 'Saves automatically') + '</span></div>' + rows + copy +
+      '<button class="lcta accent" data-l="hradd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a row</button></div>' +
+      '<div class="lcard flat"><div class="lrow"><h2 class="lh2">Chefs attendance</h2><span class="mut sm"><b>' + marked + ' of ' + L.chefs.length + ' marked</b></span></div>' +
+      '<div class="two chtabs"><button class="sb" data-l="htab" data-v="reunion" aria-pressed="' + (H.tab === 'reunion') + '">Reunion</button><button class="sb" data-l="htab" data-v="preparation" aria-pressed="' + (H.tab === 'preparation') + '">Preparation day</button></div>' +
+      (H.tab === 'preparation' ? '<label class="hdlab dark">Preparation day date<input type="date" id="h-prep" value="' + esc(H.prep || '') + '"></label>' : '') +
+      (prepMissing ? '<p class="empty" style="padding:4px 0">Choose the Preparation day date first.</p>' : chefRows) + '</div>' +
+      '<div class="lcard flat"><h2 class="lh2">Notes after the reunion</h2><textarea id="h-note" rows="5" data-hm="note" placeholder="Write anything worth remembering after the reunion" class="hnote">' + esc(H.note) + '</textarea>' +
+      '<span class="mut sm">Only leaders see this. Saved with this reunion date.</span></div>';
+    put(shell('home', 'Home', inner));
+  }
+  async function hmTry(fn) {
+    hsave('Saving…');
+    try { await fn(); hsave('Saved'); } catch (e) { hsave('Not saved'); fail(e); }
+  }
+  async function homeField(k, id, value) {
+    var H = L.home;
+    if (k === 'note') { await hmTry(async function () { await ensureReunion(); A.must(await sb.from('reunions').update({ note: nval(value), updated_at: new Date().toISOString() }).eq('meeting_date', H.date)); H.note = value; }); return; }
+    var r = H.rows.find(function (x) { return String(x.id) === String(id); }); if (!r) return;
+    var col = { from: 'time_from', to: 'time_to', charge: 'charge', chef: 'chef_name' }[k];
+    var v = (k === 'from' || k === 'to') ? (value || null) : nval(value);
+    await hmTry(async function () { A.must(await sb.from('timetable_rows').update(JSON.parse('{"' + col + '":' + JSON.stringify(v) + '}')).eq('id', id)); r[col] = v; });
+  }
+  async function homeAddRow() {
+    var H = L.home; if (L.busy) return; L.busy = true;
+    try {
+      await ensureReunion();
+      var last = H.rows[H.rows.length - 1], pos = last ? last.position + 1 : 0;
+      var row = A.must(await sb.from('timetable_rows').insert({ meeting_date: H.date, position: pos, time_from: last && last.time_to ? last.time_to : null }).select('id,position,time_from,time_to,charge,chef_name').single());
+      H.rows.push(row);
+    } catch (e) { fail(e); }
+    L.busy = false; paintHome();
+  }
+  async function homeDelRow(id) {
+    var H = L.home;
+    try { A.must(await sb.from('timetable_rows').delete().eq('id', id)); H.rows = H.rows.filter(function (r) { return String(r.id) !== String(id); }); } catch (e) { fail(e); }
+    paintHome();
+  }
+  async function homeCopy() {
+    var H = L.home; if (L.busy || !H.prevDate) return; L.busy = true;
+    try {
+      var src = A.must(await sb.from('timetable_rows').select('position,time_from,time_to,charge,chef_name').eq('meeting_date', H.prevDate).order('position'));
+      await ensureReunion();
+      if (src.length) {
+        A.must(await sb.from('timetable_rows').insert(src.map(function (r) { return { meeting_date: H.date, position: r.position, time_from: r.time_from, time_to: r.time_to, charge: r.charge, chef_name: r.chef_name }; })));
+        H.rows = A.must(await sb.from('timetable_rows').select('id,position,time_from,time_to,charge,chef_name').eq('meeting_date', H.date).order('position'));
+      } else A.toast('That reunion has no timetable to copy.', true);
+    } catch (e) { fail(e); }
+    L.busy = false; paintHome();
+  }
+  async function homeChef(chefId, status) {
+    var H = L.home, d = evDate(); if (!d) return;
+    var was = H.chefAtt[chefId];
+    try {
+      if (was === status) {
+        A.must(await sb.from('chef_attendance').delete().eq('chef_id', chefId).eq('kind', H.tab).eq('event_date', d)); delete H.chefAtt[chefId];
+      } else {
+        A.must(await sb.from('chef_attendance').upsert({ chef_id: chefId, kind: H.tab, event_date: d, status: status }, { onConflict: 'chef_id,kind,event_date' })); H.chefAtt[chefId] = status;
+      }
+    } catch (e) { fail(e); }
+    paintHome();
+  }
+
   // ---------- routing ----------
-  var painters = { give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules, chefs: paintChefs, chef: paintChef, safety: paintSafety, emergency: paintEmergency };
+  var painters = { home: paintHome, give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules, chefs: paintChefs, chef: paintChef, safety: paintSafety, emergency: paintEmergency };
   async function route(parts) {
-    var p = parts[0] || 'give';
+    var p = parts[0] || 'home';
     closeCam();
     cur = { name: p, arg: parts[1] || null };
     await loadBase();
     if (p === 'attendance') { await loadAtt(); }
     else if (p === 'equipiers') { await loadEquipiers(); }
     else if (p === 'equipier') { await loadEdit(parts[1]); }
+    else if (p === 'home') { await loadHome(L.homeDate); }
     else if (p === 'rules') { /* data already loaded */ }
     else if (p === 'chefs') { await loadChefs(true); }
     else if (p === 'chef') { await loadChefs(); await loadChef(parts[1]); }
     else if (p === 'safety' || p === 'emergency') { await loadPrivate(); }
     else { cur.name = 'give'; await loadGive(); }
-    (painters[cur.name] || paintGive)();
+    (painters[cur.name] || paintHome)();
     if (cur.name !== 'give' || true) window.scrollTo(0, 0);
   }
   function reset() { L = fresh(); }
@@ -728,6 +872,11 @@
     else if (act === 'photo-pick') { var c2 = document.getElementById('ph-pick'); if (c2) c2.click(); }
     else if (act === 'photo-del') removePhoto();
     else if (act === 'rdel') delRule(id);
+    else if (act === 'htab') { L.home.tab = v; try { await loadChefAtt(); } catch (e) { fail(e); } paintHome(); }
+    else if (act === 'hradd') homeAddRow();
+    else if (act === 'hrdel') homeDelRow(v);
+    else if (act === 'hcopy') homeCopy();
+    else if (act === 'hch') homeChef(t.getAttribute('data-id'), v);
     else if (act === 'chtab') { keepChefFields(); L.edit.tab = v; paintChef(); }
     else if (act === 'savechef') saveChef();
     else if (act === 'chdelask') { keepChefFields(); L.edit.delAsk = true; paintChef(); }
@@ -743,6 +892,17 @@
     else if (k === 'ex') arow(id).ex = t.value;
   });
   app.addEventListener('change', async function (ev) {
+    var tg = ev.target, hk = tg.getAttribute && tg.getAttribute('data-hm');
+    if (hk && L.home) { homeField(hk, tg.getAttribute('data-id'), tg.value); return; }
+    if (tg.id === 'h-date' && L.home) {
+      if (tg.value) { try { await loadHome(tg.value); paintHome(); } catch (e) { fail(e, 'Could not load that date.'); } }
+      return;
+    }
+    if (tg.id === 'h-prep' && L.home) {
+      var H = L.home;
+      await hmTry(async function () { await ensureReunion(); A.must(await sb.from('reunions').update({ prep_date: tg.value || null }).eq('meeting_date', H.date)); H.prep = tg.value || null; await loadChefAtt(); });
+      paintHome(); return;
+    }
     if (ev.target.id === 'ph-cam' || ev.target.id === 'ph-pick') { var f = ev.target.files && ev.target.files[0]; ev.target.value = ''; onPhotoFile(f); return; }
     var t = ev.target, k = t.getAttribute && t.getAttribute('data-l-input'); if (!k || !t.value) return;
     try {
