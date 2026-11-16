@@ -803,6 +803,11 @@
     put(shell('home', 'Home', inner));
     document.querySelectorAll('.ttable textarea').forEach(autosize);
   }
+  function t12(v) {
+    var m = /^(\d{1,2}):(\d{2})/.exec(v || ''); if (!m) return v || '';
+    var h = +m[1], ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+    return h + ':' + m[2] + ' ' + ap;
+  }
   function homePdf() {
     var H = L.home; if (!H) return;
     var theme = (val('h-theme') || '').trim(), note = (val('h-note') || '').trim();
@@ -817,7 +822,7 @@
     var dm = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
     var yr = d.getFullYear();
     var tr = rows.map(function (r, i) {
-      var tm = r.f ? (r.f + (r.t ? ' – ' + r.t : '')) : (r.t || '');
+      var tm = r.f ? (t12(r.f) + (r.t ? ' – ' + t12(r.t) : '')) : t12(r.t || '');
       return '<tr><td class="pn">' + (i + 1) + '</td><td class="pt">' + esc(tm) + '</td><td>' + esc(r.c) + '</td><td class="pw">' + esc(r.w) + '</td></tr>';
     }).join('');
     var h = '<div class="pp">' +

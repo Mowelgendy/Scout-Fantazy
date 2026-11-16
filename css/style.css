@@ -442,3 +442,18 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 .pnote{font-size:11pt;line-height:1.5;white-space:pre-wrap;padding:4mm 5mm;background:#FBF6F0;border-radius:3mm}
 .pempty{font-size:11pt;color:#6B5A4C;margin:0}
 .pfoot{position:absolute;left:16mm;right:16mm;bottom:8mm;font-size:8.5pt;color:#8A7A6C;border-top:.25mm solid #E5D9CC;padding-top:2mm}
+
+/* PDF v2: real page margins on every sheet, smaller date block, 12h times */
+@page reunion{size:A4 portrait;margin:14mm 14mm 16mm}
+.pp{width:auto;min-height:0;padding:0;position:static}
+.pband{border-radius:4mm;padding:6mm 7mm;border-bottom:0;border-left:0}
+.pband img{width:15mm;height:15mm;border-radius:3mm}
+.pband b{font-size:17pt}
+.pband span{font-size:8.5pt}
+.pdate{margin:6mm 0 0;padding:3.5mm 6mm;gap:3mm;align-items:baseline}
+.pwd{width:auto;font-size:10pt;letter-spacing:.12em}
+.pbig{font-size:20pt}
+.pyr{font-size:14pt}
+.psec{margin:7mm 0 0}
+.ptable .pt{width:46mm;font-size:10.5pt}
+.pfoot{position:static;margin-top:10mm;left:auto;right:auto;bottom:auto}
