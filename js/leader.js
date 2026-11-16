@@ -42,7 +42,7 @@
       A.outBtn().replace('class="out"', 'class="out onlym"') + '</div>' +
       '<nav class="ltabs">' + tab('#/leader', 'home', 'Home') + tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/attendance', 'attendance', 'Attendance') +
       tab('#/leader/give', 'give', 'Give points') + tab('#/leader/rules', 'rules', 'Rules') +
-      '<a class="ltab lview" href="#/ranking">Ranking</a>' + tab('#/leader/chefs', 'chefs', 'Chefs') + tab('#/leader/safety', 'safety', 'Data export') + '</nav>' +
+      '<a class="ltab lview" href="#/ranking">Ranking</a>' + tab('#/leader/chefs', 'chefs', 'Chefs') + tab('#/leader/plan', 'plan', 'Year plan') + tab('#/leader/safety', 'safety', 'Data export') + '</nav>' +
       '<div class="lfoot"><img src="assets/hearts.svg" alt="À Coeurs Vaillants logo"><button class="signout" data-act="logout">Sign out</button></div>' +
       '</aside><main class="lmain"><h1 class="ltitle">' + esc(title) + '</h1><div class="lbody">' + inner + '</div></main></div>';
   }
@@ -920,8 +920,172 @@
     paintHome();
   }
 
+  // ---------- Year plan (leaders only) ----------
+  var PSTEPS = [['voir', '2.1', 'Voir', '#FF7A00'], ['reflechir', '2.2', 'Réfléchir', '#C2410C'], ['agir', '2.3', 'Agir', '#0F766E'], ['evaluer', '2.4', 'Évaluer', '#4C3FA8']];
+  var PMETA = ['name', 'description', 'habillage', 'augmentation'];
+  async function loadPlan() {
+    var m = A.must(await sb.from('year_plan').select('name,description,habillage,augmentation').eq('id', 1));
+    var it = A.must(await sb.from('year_plan_items').select('id,section,position,title,method,explication').order('position'));
+    L.plan = { meta: (m && m[0]) || {}, items: (it || []).sort(function (a, b) { return a.position - b.position; }) };
+  }
+  function pItems(sec) { return L.plan.items.filter(function (x) { return x.section === sec; }); }
+  function pItem(id) { return L.plan.items.find(function (x) { return String(x.id) === String(id); }); }
+  function ptx(attr, id, val, ph, cls) {
+    return '<textarea rows="1" class="' + (cls || '') + '" data-pl="' + attr + '"' + (id ? ' data-id="' + id + '"' : '') + ' placeholder="' + esc(ph) + '" aria-label="' + esc(ph) + '">' + esc(val || '') + '</textarea>';
+  }
+  function ptools(id, i, n) {
+    return '<div class="tools"><button type="button" data-l="plmv" data-v="' + id + '" data-dir="-1" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
+      '<button type="button" data-l="plmv" data-v="' + id + '" data-dir="1" aria-label="Move down"' + (i === n - 1 ? ' disabled' : '') + '>▼</button>' +
+      '<button type="button" class="x" data-l="pldel" data-v="' + id + '" aria-label="Remove">✕</button></div>';
+  }
+  function punit(x, i, n) {
+    return '<div class="unit">' + ptools(x.id, i, n) + '<div class="circle">' + ptx('title', x.id, x.title, 'Circle title') + '</div>' +
+      '<div class="col"><span class="link">Method</span><div class="blk">' + ptx('method', x.id, x.method, 'Describe the method…') + '</div></div>' +
+      '<div class="col"><span class="link">Explication</span><div class="blk">' + ptx('explication', x.id, x.explication, 'Explain…') + '</div></div></div>';
+  }
+  function pnode(x, i, n) {
+    return '<div class="node"><span class="step-i">' + (i + 1) + '</span>' + ptools(x.id, i, n) + '<div class="circle">' + ptx('title', x.id, x.title, 'Circle title') + '</div>' +
+      '<span class="link">Explication</span><div class="blk">' + ptx('explication', x.id, x.explication, 'Explain…') + '</div></div>';
+  }
+  function pblock(label, key, ph) { return '<div class="blk big"><span class="lab">' + label + '</span>' + ptx('meta:' + key, '', L.plan.meta[key], ph) + '</div>'; }
+  function paintPlan() {
+    var P = L.plan, steps = PSTEPS.map(function (s) {
+      var a = pItems(s[0]);
+      return '<article class="ystep" style="--k:' + s[3] + '"><header><span class="n">' + s[1] + '</span><h3>' + s[2] + '</h3><span class="cnt">' + plural(a.length, 'circle', 'circles') + '</span></header>' +
+        '<div class="units">' + a.map(function (x, i) { return punit(x, i, a.length); }).join('') + '</div><button type="button" class="add" data-l="pladd" data-v="' + s[0] + '">＋ Add a circle</button></article>';
+    }).join('');
+    function flow(sec, cls, addLabel) {
+      var a = pItems(sec);
+      return '<div class="flow ' + cls + '">' + a.map(function (x, i) { return pnode(x, i, a.length); }).join('') + '</div><button type="button" class="addbig" data-l="pladd" data-v="' + sec + '">＋ ' + addLabel + '</button>';
+    }
+    function head(n, t, sub) { return '<div class="sh"><span class="num">' + n + '</span><h2>' + t + '<small>' + sub + '</small></h2></div>'; }
+    var inner = '<div class="yplan">' +
+      '<section class="phero"><span class="tag">Campagne d\'année</span>' + ptx('meta:name', '', P.meta.name, 'Name of the campagne', 'pname') + '<p class="sub">Campaign name</p></section>' +
+      pblock('Campaign description', 'description', 'Describe the campaign: story, goal, atmosphere…') +
+      '<section class="psec2">' + head(1, 'Habillage', 'The look & story that dresses the year') + pblock('Description', 'habillage', 'Describe the habillage: costumes, decor, vocabulary, rituals…') + '</section>' +
+      '<section class="psec2">' + head(2, 'Sous Thème', 'How the kids live the theme, in four moments') + '<div class="steps">' + steps + '</div></section>' +
+      '<section class="psec2">' + head(3, 'Projects during the year', 'Big moments, in order') + flow('project', 'proj', 'Add a project') + '</section>' +
+      '<section class="psec2">' + head(4, 'Plan de rétention', 'How we keep our equipiers') + flow('retention', 'two ret', 'Add a retention action') + '</section>' +
+      '<section class="psec2">' + head(5, 'Plan d\'augmentation', 'How we grow the legion') + pblock('Description', 'augmentation', 'Describe the growth plan…') + '</section>' +
+      '<div class="formbar homebar"><button class="lcta" id="plsave" data-l="plsave">Save year plan</button><button class="sb pdfbtn" data-l="plpdf">Export as PDF (A4)</button>' +
+      '<span class="mut sm" id="plstat" style="text-align:center">Everything also saves by itself when you leave a field.</span></div></div>';
+    put(shell('plan', 'Year plan', inner));
+    document.querySelectorAll('.yplan textarea').forEach(autosize);
+  }
+  function plStat(t) { var e = document.getElementById('plstat'); if (e) e.textContent = t; }
+  function plSync() {   // copy what is on screen into the data, no network
+    document.querySelectorAll('.yplan textarea[data-pl]').forEach(function (el) {
+      var k = el.getAttribute('data-pl'), id = el.getAttribute('data-id');
+      if (k.indexOf('meta:') === 0) L.plan.meta[k.slice(5)] = el.value;
+      else { var x = pItem(id); if (x) x[k] = el.value; }
+    });
+  }
+  async function plTry(fn) {
+    plStat('Saving…');
+    try { await fn(); plStat('Saved'); } catch (e) { plStat('Not saved'); fail(e, 'Could not save: ' + (e && e.message ? e.message : e)); }
+  }
+  async function plField(el) {
+    var k = el.getAttribute('data-pl'), id = el.getAttribute('data-id'), v = nval(el.value);
+    if (k.indexOf('meta:') === 0) {
+      var col = k.slice(5); L.plan.meta[col] = el.value;
+      var row = { id: 1, updated_at: new Date().toISOString() }; row[col] = v;
+      await plTry(async function () { A.must(await sb.from('year_plan').upsert(row, { onConflict: 'id' })); });
+    } else {
+      var x = pItem(id); if (!x) return; x[k] = el.value;
+      var u = {}; u[k] = v;
+      await plTry(async function () { A.must(await sb.from('year_plan_items').update(u).eq('id', x.id)); });
+    }
+  }
+  async function plSaveAll() {
+    if (L.busy) return; L.busy = true; plSync();
+    var b = document.getElementById('plsave'); if (b) { b.disabled = true; b.textContent = 'Saving…'; }
+    await plTry(async function () {
+      var m = Object.assign({ id: 1, updated_at: new Date().toISOString() }, {});
+      PMETA.forEach(function (c) { m[c] = nval(L.plan.meta[c]); });
+      A.must(await sb.from('year_plan').upsert(m, { onConflict: 'id' }));
+      var rows = L.plan.items.map(function (x) { return { id: x.id, section: x.section, position: x.position, title: nval(x.title), method: nval(x.method), explication: nval(x.explication) }; });
+      if (rows.length) A.must(await sb.from('year_plan_items').upsert(rows, { onConflict: 'id' }));
+      A.toast('Year plan saved');
+    });
+    L.busy = false; if (b) { b.disabled = false; b.textContent = 'Save year plan'; }
+  }
+  async function plAdd(sec) {
+    if (L.busy) return; L.busy = true; plSync();
+    try {
+      var pos = pItems(sec).length + 1;
+      var r = A.must(await sb.from('year_plan_items').insert({ section: sec, position: pos }).select('id,section,position,title,method,explication').single());
+      L.plan.items.push(r); paintPlan();
+      var tas = document.querySelectorAll('.yplan [data-id="' + r.id + '"][data-pl=title]'); if (tas[0]) tas[0].focus();
+    } catch (e) { fail(e, 'Could not add: ' + (e && e.message ? e.message : e)); }
+    L.busy = false;
+  }
+  async function plMove(id, dir) {
+    var x = pItem(id); if (!x || L.busy) return; plSync();
+    var a = pItems(x.section), k = a.indexOf(x), j = k + dir; if (j < 0 || j >= a.length) return;
+    L.busy = true;
+    var t = a[k]; a[k] = a[j]; a[j] = t;
+    try {
+      await Promise.all(a.map(function (c, i) {
+        if (c.position === i + 1) return null;
+        return sb.from('year_plan_items').update({ position: i + 1 }).eq('id', c.id).then(function (r) { A.must(r); c.position = i + 1; });
+      }));
+    } catch (e) { fail(e); }
+    L.plan.items.sort(function (p, q) { return p.position - q.position; });
+    L.busy = false; paintPlan();
+  }
+  async function plDel(id) {
+    var x = pItem(id); if (!x || L.busy) return; plSync();
+    if ((x.title || x.method || x.explication) && !window.confirm('Remove this circle and its blocks?')) return;
+    L.busy = true;
+    try {
+      A.must(await sb.from('year_plan_items').delete().eq('id', x.id));
+      L.plan.items = L.plan.items.filter(function (y) { return y !== x; });
+      var a = pItems(x.section); await Promise.all(a.map(function (c, i) {
+        if (c.position === i + 1) return null;
+        return sb.from('year_plan_items').update({ position: i + 1 }).eq('id', c.id).then(function () { c.position = i + 1; });
+      }));
+    } catch (e) { fail(e); }
+    L.busy = false; paintPlan();
+  }
+  function planPdf() {
+    plSync(); var P = L.plan, M = P.meta;
+    function t(s) { return esc((s || '').trim()); }
+    var stepsH = PSTEPS.map(function (s) {
+      var a = pItems(s[0]); if (!a.length) return '';
+      return '<div class="yst"><div class="ysth" style="border-left-color:' + s[3] + '"><b style="color:' + s[3] + '">' + s[1] + '</b> ' + s[2] + '</div>' +
+        a.map(function (x) { return '<div class="yu"><div class="yc" style="border-color:' + s[3] + '">' + t(x.title) + '</div><div class="yb"><i style="color:' + s[3] + '">Method</i>' + t(x.method) + '</div><div class="yb"><i style="color:' + s[3] + '">Explication</i>' + t(x.explication) + '</div></div>'; }).join('') + '</div>';
+    }).join('');
+    function nodes(sec, col) {
+      var a = pItems(sec); if (!a.length) return '<p class="pempty">Nothing yet.</p>';
+      return '<div class="yg">' + a.map(function (x, i) { return '<div class="ynd"><span class="yni">' + (i + 1) + '</span><div class="yc" style="border-color:' + col + '">' + t(x.title) + '</div><div class="yb"><i style="color:' + col + '">Explication</i>' + t(x.explication) + '</div></div>'; }).join('') + '</div>';
+    }
+    function sec(n, title, body) { return '<div class="psec"><div class="ysh"><span class="ynum">' + n + '</span><h2>' + title + '</h2></div>' + body + '</div>'; }
+    function txt(s) { return s && s.trim() ? '<div class="ydesc">' + t(s) + '</div>' : '<p class="pempty">—</p>'; }
+    var h = '<div class="pp"><div class="pband"><img src="assets/ardents.jpg" alt=""><div><b>Légion Ardents Saint Marc</b><span>Year plan</span></div></div>' +
+      '<div class="ycamp"><small>Campagne d\'année</small><h1>' + (t(M.name) || '—') + '</h1></div>' +
+      (M.description && M.description.trim() ? '<div class="ydesc" style="margin-top:5mm">' + t(M.description) + '</div>' : '') +
+      sec(1, 'Habillage', txt(M.habillage)) + sec(2, 'Sous Thème', stepsH || '<p class="pempty">Nothing yet.</p>') +
+      sec(3, 'Projects during the year', nodes('project', '#4C3FA8')) + sec(4, 'Plan de rétention', nodes('retention', '#0F766E')) +
+      sec(5, 'Plan d\'augmentation', txt(M.augmentation)) +
+      '<div class="pfoot">Légion Ardents Saint Marc · Year plan' + (M.name ? ' · ' + t(M.name) : '') + '</div></div>';
+    printSheet(h);
+  }
+  function printSheet(h) {
+    h = '<table class="pwrap"><thead><tr><td><div class="psp1"></div></td></tr></thead><tfoot><tr><td><div class="psp2"></div></td></tr></tfoot><tbody><tr><td class="pbody">' + h + '</td></tr></tbody></table>';
+    var old = document.getElementById('psheet'); if (old) old.remove();
+    var el = document.createElement('div'); el.id = 'psheet'; el.innerHTML = h; document.body.appendChild(el);
+    document.body.classList.add('printing');
+    var done = function () { document.body.classList.remove('printing'); var e = document.getElementById('psheet'); if (e) e.remove(); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    var img = el.querySelector('img');
+    var go = function () { setTimeout(function () { window.print(); }, 150); };
+    if (img && !img.complete) { img.onload = go; img.onerror = go; } else go();
+  }
+  app.addEventListener('change', function (ev) { if (L.plan && ev.target.matches && ev.target.matches('.yplan textarea[data-pl]')) plField(ev.target); });
+  app.addEventListener('input', function (ev) { if (ev.target.matches && ev.target.matches('.yplan textarea')) autosize(ev.target); });
+
   // ---------- routing ----------
-  var painters = { home: paintHome, give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules, chefs: paintChefs, chef: paintChef, safety: paintSafety, emergency: paintEmergency };
+  var painters = { home: paintHome, give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules, chefs: paintChefs, chef: paintChef, plan: paintPlan, safety: paintSafety, emergency: paintEmergency };
   async function route(parts) {
     var p = parts[0] || 'home';
     closeCam(); clearTimeout(dateTimer); datePending = null;
@@ -934,6 +1098,7 @@
     else if (p === 'rules') { /* data already loaded */ }
     else if (p === 'chefs') { await loadChefs(true); }
     else if (p === 'chef') { await loadChefs(); await loadChef(parts[1]); }
+    else if (p === 'plan') { await loadPlan(); }
     else if (p === 'safety' || p === 'emergency') { await loadPrivate(); }
     else { cur.name = 'give'; await loadGive(); }
     (painters[cur.name] || paintHome)();
@@ -979,6 +1144,11 @@
     else if (act === 'rdel') delRule(id);
     else if (act === 'htab') { L.home.tab = v; try { await loadChefAtt(); } catch (e) { fail(e); } paintHome(); }
     else if (act === 'hsaveall') homeSaveAll();
+    else if (act === 'plsave') plSaveAll();
+    else if (act === 'plpdf') planPdf();
+    else if (act === 'pladd') plAdd(v);
+    else if (act === 'plmv') plMove(v, Number(t.getAttribute('data-dir')));
+    else if (act === 'pldel') plDel(v);
     else if (act === 'hpdf') homePdf();
     else if (act === 'hradd') homeAddRow();
     else if (act === 'hrdel') homeDelRow(v);
