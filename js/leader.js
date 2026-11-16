@@ -821,13 +821,13 @@
       return '<tr><td class="pn">' + (i + 1) + '</td><td class="pt">' + esc(tm) + '</td><td>' + esc(r.c) + '</td><td class="pw">' + esc(r.w) + '</td></tr>';
     }).join('');
     var h = '<div class="pp">' +
-      '<div class="pband"><img src="assets/ardents.jpg" alt=""><div><b>Ardents Fantazy</b><span>Reunion programme</span></div></div>' +
+      '<div class="pband"><img src="assets/ardents.jpg" alt=""><div><b>Légion Ardents Saint Marc</b><span>Reunion programme</span></div></div>' +
       '<div class="pdate"><span class="pwd">' + esc(wd) + '</span><span class="pbig">' + esc(dm) + '</span><span class="pyr">' + yr + '</span></div>' +
       '<div class="psec"><span class="plab">Sous Theme</span><div class="ptheme">' + (theme ? esc(theme) : '—') + '</div></div>' +
       '<div class="psec"><span class="plab">Timetable</span>' +
       (tr ? '<table class="ptable"><thead><tr><th>#</th><th>Time</th><th>Charge</th><th>Chef du Charge</th></tr></thead><tbody>' + tr + '</tbody></table>' : '<p class="pempty">No timetable yet.</p>') + '</div>' +
       (note ? '<div class="psec"><span class="plab">Notes</span><div class="pnote">' + esc(note) + '</div></div>' : '') +
-      '<div class="pfoot">Ardents Fantazy · ' + esc(wd) + ' ' + esc(dm) + ' ' + yr + '</div></div>';
+      '<div class="pfoot">Légion Ardents Saint Marc · ' + esc(wd) + ' ' + esc(dm) + ' ' + yr + '</div></div>';
     var old = document.getElementById('psheet'); if (old) old.remove();
     var el = document.createElement('div'); el.id = 'psheet'; el.innerHTML = h; document.body.appendChild(el);
     document.body.classList.add('printing');

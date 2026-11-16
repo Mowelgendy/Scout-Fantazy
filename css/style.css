@@ -422,7 +422,7 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 .pp{width:210mm;min-height:297mm;box-sizing:border-box;padding:0 0 16mm;background:#fff;color:#1B1410;font-family:Inter,Arial,sans-serif;position:relative}
 .pband{background:#1B1410;color:#fff;padding:12mm 16mm 10mm;display:flex;align-items:center;gap:6mm;border-bottom:3mm solid #FF7A00}
 .pband img{width:20mm;height:20mm;border-radius:4mm;object-fit:cover}
-.pband b{display:block;font-size:24pt;letter-spacing:.01em}
+.pband b{display:block;font-size:21pt;letter-spacing:.01em}
 .pband span{font-size:10pt;text-transform:uppercase;letter-spacing:.2em;color:#FFB066}
 .pdate{margin:12mm 16mm 0;padding:7mm 8mm;border-radius:4mm;background:#FF7A00;color:#1B1410;display:flex;align-items:baseline;gap:5mm;flex-wrap:wrap}
 .pwd{font-size:12pt;font-weight:700;text-transform:uppercase;letter-spacing:.14em;width:100%}
