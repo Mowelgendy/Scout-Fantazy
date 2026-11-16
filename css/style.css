@@ -457,3 +457,12 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 .psec{margin:7mm 0 0}
 .ptable .pt{width:46mm;font-size:10.5pt}
 .pfoot{position:static;margin-top:10mm;left:auto;right:auto;bottom:auto}
+
+/* PDF v3: zero @page margin so the browser prints no URL/date header or footer; margins come from a repeating spacer table */
+@page reunion{size:A4 portrait;margin:0}
+.pwrap{width:100%;border-collapse:collapse;border:0}
+.pwrap>thead>tr>td,.pwrap>tfoot>tr>td,.pwrap>tbody>tr>td{padding:0;border:0}
+.pwrap>thead,.pwrap>tfoot{display:table-header-group}
+.pwrap>tfoot{display:table-footer-group}
+.psp1{height:14mm}.psp2{height:16mm}
+.pbody{padding:0 14mm!important}

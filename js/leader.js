@@ -833,6 +833,7 @@
       (tr ? '<table class="ptable"><thead><tr><th>#</th><th>Time</th><th>Charge</th><th>Chef du Charge</th></tr></thead><tbody>' + tr + '</tbody></table>' : '<p class="pempty">No timetable yet.</p>') + '</div>' +
       (note ? '<div class="psec"><span class="plab">Notes</span><div class="pnote">' + esc(note) + '</div></div>' : '') +
       '<div class="pfoot">Légion Ardents Saint Marc · ' + esc(wd) + ' ' + esc(dm) + ' ' + yr + '</div></div>';
+    h = '<table class="pwrap"><thead><tr><td><div class="psp1"></div></td></tr></thead><tfoot><tr><td><div class="psp2"></div></td></tr></tfoot><tbody><tr><td class="pbody">' + h + '</td></tr></tbody></table>';
     var old = document.getElementById('psheet'); if (old) old.remove();
     var el = document.createElement('div'); el.id = 'psheet'; el.innerHTML = h; document.body.appendChild(el);
     document.body.classList.add('printing');
