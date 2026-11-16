@@ -959,6 +959,8 @@
       return '<div class="flow ' + cls + '">' + a.map(function (x, i) { return pnode(x, i, a.length); }).join('') + '</div><button type="button" class="addbig" data-l="pladd" data-v="' + sec + '">＋ ' + addLabel + '</button>';
     }
     function head(n, t, sub) { return '<div class="sh"><span class="num">' + n + '</span><h2>' + t + '<small>' + sub + '</small></h2></div>'; }
+    var ma = pItems('motivation'), motiv = '<article class="ystep" style="--k:#BE185D"><div class="units">' + ma.map(function (x, i) { return punit(x, i, ma.length); }).join('') +
+      '</div><button type="button" class="add" data-l="pladd" data-v="motivation">＋ Add a circle</button></article>';
     var inner = '<div class="yplan">' +
       '<section class="phero"><span class="tag">Campagne d\'année</span>' + ptx('meta:name', '', P.meta.name, 'Name of the campagne', 'pname') + '<p class="sub">Campaign name</p></section>' +
       pblock('Campaign description', 'description', 'Describe the campaign: story, goal, atmosphere…') +
@@ -967,6 +969,7 @@
       '<section class="psec2">' + head(3, 'Projects during the year', 'Big moments, in order') + flow('project', 'proj', 'Add a project') + '</section>' +
       '<section class="psec2">' + head(4, 'Plan de rétention', 'How we keep our equipiers') + flow('retention', 'two ret', 'Add a retention action') + '</section>' +
       '<section class="psec2">' + head(5, 'Plan d\'augmentation', 'How we grow the legion') + pblock('Description', 'augmentation', 'Describe the growth plan…') + '</section>' +
+      '<section class="psec2">' + head(6, 'Plan de motivation des chefs', 'How we keep our chefs motivated') + motiv + '</section>' +
       '<div class="formbar homebar"><button class="lcta" id="plsave" data-l="plsave">Save year plan</button><button class="sb pdfbtn" data-l="plpdf">Export as PDF (A4)</button>' +
       '<span class="mut sm" id="plstat" style="text-align:center">Everything also saves by itself when you leave a field.</span></div></div>';
     put(shell('plan', 'Year plan', inner));
@@ -1055,6 +1058,7 @@
       return '<div class="yst"><div class="ysth" style="border-left-color:' + s[3] + '"><b style="color:' + s[3] + '">' + s[1] + '</b> ' + s[2] + '</div>' +
         a.map(function (x) { return '<div class="yu"><div class="yc" style="border-color:' + s[3] + '">' + t(x.title) + '</div><div class="yb"><i style="color:' + s[3] + '">Method</i>' + t(x.method) + '</div><div class="yb"><i style="color:' + s[3] + '">Explication</i>' + t(x.explication) + '</div></div>'; }).join('') + '</div>';
     }).join('');
+    var mo = pItems('motivation'), motivH = mo.length ? '<div class="yst">' + mo.map(function (x) { return '<div class="yu"><div class="yc" style="border-color:#BE185D">' + t(x.title) + '</div><div class="yb"><i style="color:#BE185D">Method</i>' + t(x.method) + '</div><div class="yb"><i style="color:#BE185D">Explication</i>' + t(x.explication) + '</div></div>'; }).join('') + '</div>' : '<p class="pempty">Nothing yet.</p>';
     function nodes(sec, col) {
       var a = pItems(sec); if (!a.length) return '<p class="pempty">Nothing yet.</p>';
       return '<div class="yg">' + a.map(function (x, i) { return '<div class="ynd"><span class="yni">' + (i + 1) + '</span><div class="yc" style="border-color:' + col + '">' + t(x.title) + '</div><div class="yb"><i style="color:' + col + '">Explication</i>' + t(x.explication) + '</div></div>'; }).join('') + '</div>';
@@ -1066,7 +1070,7 @@
       (M.description && M.description.trim() ? '<div class="ydesc" style="margin-top:5mm">' + t(M.description) + '</div>' : '') +
       sec(1, 'Habillage', txt(M.habillage)) + sec(2, 'Sous Thème', stepsH || '<p class="pempty">Nothing yet.</p>') +
       sec(3, 'Projects during the year', nodes('project', '#4C3FA8')) + sec(4, 'Plan de rétention', nodes('retention', '#0F766E')) +
-      sec(5, 'Plan d\'augmentation', txt(M.augmentation)) +
+      sec(5, 'Plan d\'augmentation', txt(M.augmentation)) + sec(6, 'Plan de motivation des chefs', motivH) +
       '<div class="pfoot">Légion Ardents Saint Marc · Year plan' + (M.name ? ' · ' + t(M.name) : '') + '</div></div>';
     printSheet(h);
   }
