@@ -27,6 +27,7 @@
   function nval(v) { v = (v == null ? '' : String(v)).trim(); return v ? v : null; }
   function val(id) { var el = document.getElementById(id); return el ? el.value : ''; }
   function manualRules() { return L.rules.filter(function (r) { return r.active && !r.is_attendance; }); }
+  function RO() { return !!(A.S && A.S.sub); }   // sub-leader: read-only, limited pages
   function activePeople() { return L.people.filter(function (p) { return p.active; }); }
   function personById(id) { return L.people.find(function (p) { return p.id === id; }); }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
@@ -38,11 +39,12 @@
     }
     return '<div class="lshell"><aside class="lside">' +
       '<div class="lhead"><img class="logo" src="assets/ardents.jpg" alt="Ardents Toujours logo">' +
-      '<div class="t"><b>Leader dashboard</b><span>Signed in as Leaders</span></div>' +
+      '<div class="t"><b>Leader dashboard</b><span>' + (RO() ? 'Signed in as Sub-leader' : 'Signed in as Leaders') + '</span></div>' +
       A.outBtn().replace('class="out"', 'class="out onlym"') + '</div>' +
-      '<nav class="ltabs">' + tab('#/leader', 'home', 'Home') + tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/attendance', 'attendance', 'Attendance') +
+      (RO() ? '<nav class="ltabs">' + tab('#/leader', 'home', 'Home') + tab('#/leader/chefs', 'chefs', 'Chefs') + tab('#/leader/plan', 'plan', 'Year plan') + '</nav>' : '') +
+      (RO() ? '' : '<nav class="ltabs">' + tab('#/leader', 'home', 'Home') + tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/attendance', 'attendance', 'Attendance') +
       tab('#/leader/give', 'give', 'Give points') + tab('#/leader/rules', 'rules', 'Rules') +
-      '<a class="ltab lview" href="#/ranking">Ranking</a>' + tab('#/leader/chefs', 'chefs', 'Chefs') + tab('#/leader/plan', 'plan', 'Year plan') + tab('#/leader/safety', 'safety', 'Data export') + '</nav>' +
+      '<a class="ltab lview" href="#/ranking">Ranking</a>' + tab('#/leader/chefs', 'chefs', 'Chefs') + tab('#/leader/plan', 'plan', 'Year plan') + tab('#/leader/safety', 'safety', 'Data export') + '</nav>') +
       '<div class="lfoot"><img src="assets/hearts.svg" alt="À Coeurs Vaillants logo"><button class="signout" data-act="logout">Sign out</button></div>' +
       '</aside><main class="lmain"><h1 class="ltitle">' + esc(title) + '</h1><div class="lbody">' + inner + '</div></main></div>';
   }
@@ -575,11 +577,22 @@
   }
   async function loadChefs(force) {
     if (L.chefs && !force) return;
-    L.chefs = A.must(await sb.from('chefs').select('id,name,role,phone,note,photo_path,active,is_legion,description,sort_order').order('name'));
+    L.chefs = RO()
+      ? A.must(await sb.from('chef_sub_directory').select('id,name,role,phone,photo_path,is_legion,sort_order').order('name'))
+      : A.must(await sb.from('chefs').select('id,name,role,phone,note,photo_path,active,is_legion,description,sort_order').order('name'));
     L.chefs.sort(function (a, b) { return (b.is_legion - a.is_legion) || (a.sort_order - b.sort_order) || a.name.localeCompare(b.name); });
     await A.signPhotos(L.chefs.map(function (c) { return c.photo_path; }));
   }
   function paintChefs() {
+    if (RO()) {
+      var rl = L.chefs.map(function (c) {
+        return '<div class="chrow"><a class="chcard' + (c.is_legion ? ' legion' : '') + '" href="#/leader/chef/' + c.id + '">' + cav(c, 56, 22) +
+          '<span class="chtxt">' + (c.is_legion ? '<span class="legbadge">Chef du Légion</span>' : '') + '<b>' + esc(c.name) + '</b>' + (c.role ? '<span class="chrole">' + esc(c.role) + '</span>' : '') +
+          (c.phone ? '<span class="mut sm">' + esc(c.phone) + '</span>' : '') + '</span></a></div>';
+      }).join('') || '<p class="empty">No chefs yet.</p>';
+      put(shell('chefs', 'Chefs', '<div class="lrow chtop"><span class="lockchip">' + LOCK + 'View only</span></div><div class="chlist">' + rl + '</div>'));
+      return;
+    }
     var list = L.chefs.map(function (c) {
       var txt = c.is_legion ? c.description : c.note;
       var rest = L.chefs.filter(function (x) { return !x.is_legion; }), k = rest.indexOf(c);
@@ -612,10 +625,11 @@
   }
   async function loadChef(arg) {
     var id = arg === 'new' ? null : arg;
+    if (RO() && !id) { id = '__none__'; }
     var c = id ? chefById(id) : null;
     L.edit = { kind: 'chef', id: id, p: c ? Object.assign({}, c) : {}, tab: 'd', confirm: false, missing: !!id && !c, stats: {} };
     if (id && c) {
-      var rows = A.must(await sb.from('chef_attendance_summary').select('kind,attended,late,excused,absent').eq('chef_id', id));
+      var rows = A.must(await sb.from(RO() ? 'chef_sub_attendance' : 'chef_attendance_summary').select('kind,attended,late,excused,absent').eq('chef_id', id));
       rows.forEach(function (r) { if (r.kind) L.edit.stats[r.kind] = r; });
     }
   }
@@ -637,6 +651,15 @@
     if (E.missing) { put(shell('chefs', 'Edit chef', '<p class="empty">Chef not found.</p><a class="back dark" href="#/leader/chefs">Back to chefs</a>')); return; }
     var p = E.p, isNew = !E.id;
     var leg = !!p.is_legion;
+    if (RO()) {
+      var rh = '<div class="chhead">' + cav(p, 72, 28) + '<div class="chtxt"><b class="display chname">' + esc(p.name || '') + '</b><span class="chrole">' + esc(p.role || '') + '</span></div></div>' +
+        (leg ? '' : '<div class="two chtabs"><button class="sb" data-l="chtab" data-v="d" aria-pressed="' + (E.tab === 'd') + '">Details</button><button class="sb" data-l="chtab" data-v="a" aria-pressed="' + (E.tab === 'a') + '">Attendance</button></div>');
+      var rb = (!leg && E.tab === 'a')
+        ? statBlock('Preparation day', E.stats.preparation) + statBlock('Reunion', E.stats.reunion) + '<span class="mut sm">Late chefs are counted inside Attended.</span>'
+        : '<div class="lcard flat"><h2 class="lh2">Phone number</h2>' + (p.phone ? '<a href="tel:' + esc(p.phone) + '" class="chrole" dir="ltr">' + esc(p.phone) + '</a>' : '<span class="mut">No phone number</span>') + '</div>';
+      put(shell('chefs', 'Chef', '<a class="back dark" href="#/leader/chefs">← Chefs</a><div class="lform">' + rh + rb + '</div>'));
+      return;
+    }
     var head = isNew ? '' : '<div class="chhead">' + (E.preview ? '<div class="av" style="width:72px;height:72px;background:#1A1411"><img src="' + esc(E.preview) + '" alt=""></div>' : cav(p, 72, 28)) +
       '<div class="chtxt"><b class="display chname">' + esc(p.name || '') + '</b><span class="chrole">' + esc(p.role || 'No role yet') + '</span></div></div>' +
       (leg ? '' : '<div class="two chtabs"><button class="sb" data-l="chtab" data-v="d" aria-pressed="' + (E.tab === 'd') + '">Details</button><button class="sb" data-l="chtab" data-v="a" aria-pressed="' + (E.tab === 'a') + '">Attendance</button></div>');
@@ -728,17 +751,17 @@
     }
     var row = all.find(function (r) { return r.meeting_date === date; }) || null;
     var prev = null; all.forEach(function (r) { if (r.meeting_date < date) prev = r.meeting_date; });
-    await loadChefs();
+    if (!RO()) await loadChefs();
     var H = { date: date, exists: !!row, prep: row ? row.prep_date : null, note: row ? (row.note || '') : '', theme: row ? (row.theme || '') : '', tab: (L.home && L.home.date === date) ? L.home.tab : 'reunion', prevDate: prev, rows: [], chefAtt: {}, eq: null, saving: '' };
     if (row) H.rows = A.must(await sb.from('timetable_rows').select('id,position,time_from,time_to,charge,chef_name').eq('meeting_date', date).order('position'));
-    var eq = A.must(await sb.from('attendance').select('status,is_late').eq('meeting_date', date));
+    var eq = RO() ? [] : A.must(await sb.from('attendance').select('status,is_late').eq('meeting_date', date));
     H.eq = eq.length ? { present: 0, late: 0, excused: 0, absent: 0, total: eq.length } : null;
     eq.forEach(function (r) {
       if (r.status === 'present') { H.eq.present++; if (r.is_late) H.eq.late++; }
       else if (r.status === 'absent_excused') H.eq.excused++; else H.eq.absent++;
     });
     L.home = H; L.homeDate = date;
-    await loadChefAtt();
+    if (!RO()) await loadChefAtt();
   }
   function evDate() { var H = L.home; return H.tab === 'reunion' ? H.date : H.prep; }
   async function loadChefAtt() {
@@ -760,25 +783,25 @@
   function paintHome() {
     var H = L.home, today = A.todayIso();
     var tile = function (n, label, cls) { return '<div class="atile ' + cls + '"><b class="display">' + n + '</b><span>' + label + '</span></div>'; };
-    var active = activePeople().length;
+    var active = RO() ? 0 : activePeople().length;
     var eqHtml = H.eq
       ? '<div class="atiles">' + tile(H.eq.present, 'Present', 'o') + tile(H.eq.late, 'Late', 't') + tile(H.eq.excused, 'Excused', 'x') + tile(H.eq.absent, 'Absent', 'r') + '</div>' +
         '<span class="mut sm">' + H.eq.total + ' recorded out of ' + active + ' active equipiers. Late equipiers are counted inside Present.</span>'
       : '<p class="empty" style="padding:4px 0">Attendance has not been recorded for this date yet.</p><a class="back dark" href="#/leader/attendance">Open Attendance</a>';
+    var ro = RO(), RA = ro ? ' readonly' : '', RD = ro ? ' disabled' : '';
     var TRASH = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A63628" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
     var trs = H.rows.map(function (r) {
-      return '<tr data-row="' + r.id + '"><td><div class="tt-t"><input type="time" aria-label="From" data-hm="from" data-id="' + r.id + '" value="' + t5(r.time_from) + '"><span class="tt-to" aria-hidden="true">to</span>' +
-        '<input type="time" aria-label="To" data-hm="to" data-id="' + r.id + '" value="' + t5(r.time_to) + '"></div></td>' +
-        '<td><textarea rows="1" aria-label="Charge" data-hm="charge" data-id="' + r.id + '" placeholder="Charge">' + esc(r.charge || '') + '</textarea></td>' +
-        '<td><textarea rows="1" aria-label="Chef du Charge" data-hm="chef" data-id="' + r.id + '" placeholder="Chef du Charge">' + esc(r.chef_name || '') + '</textarea></td>' +
-        '<td class="tt-x"><button class="ttdel" data-l="hrdel" data-v="' + r.id + '" aria-label="Remove this row">' + TRASH + '</button></td></tr>';
+      return '<tr data-row="' + r.id + '"><td><div class="tt-t"><input type="time" aria-label="From" data-hm="from" data-id="' + r.id + '" value="' + t5(r.time_from) + '"' + RD + '><span class="tt-to" aria-hidden="true">to</span>' +
+        '<input type="time" aria-label="To" data-hm="to" data-id="' + r.id + '" value="' + t5(r.time_to) + '"' + RD + '></div></td>' +
+        '<td><textarea rows="1" aria-label="Charge" data-hm="charge" data-id="' + r.id + '" placeholder="Charge"' + RA + '>' + esc(r.charge || '') + '</textarea></td>' +
+        '<td><textarea rows="1" aria-label="Chef du Charge" data-hm="chef" data-id="' + r.id + '" placeholder="Chef du Charge"' + RA + '>' + esc(r.chef_name || '') + '</textarea></td>' +
+        (ro ? '' : '<td class="tt-x"><button class="ttdel" data-l="hrdel" data-v="' + r.id + '" aria-label="Remove this row">' + TRASH + '</button></td>') + '</tr>';
     }).join('');
     var rows = trs
-      ? '<div class="ttwrap"><table class="ttable"><thead><tr><th>Time</th><th>Charge</th><th>Chef du Charge</th><th><span class="sr">Remove</span></th></tr></thead><tbody>' + trs + '</tbody></table></div>'
-      : '<p class="empty" style="padding:4px 0">No rows yet. Add your first one.</p>';
-    var copy = (!H.rows.length && H.prevDate) ? '<button class="linkbtn sm" data-l="hcopy" style="padding:0;text-align:left">Copy the timetable of ' + esc(A.fmtShort(H.prevDate)) + '</button>' : '';
-    var names = L.chefs.map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join('');
-    var hc = L.chefs.filter(function (c) { return !c.is_legion; });
+      ? '<div class="ttwrap"><table class="ttable"><thead><tr><th>Time</th><th>Charge</th><th>Chef du Charge</th>' + (ro ? '' : '<th><span class="sr">Remove</span></th>') + '</tr></thead><tbody>' + trs + '</tbody></table></div>'
+      : '<p class="empty" style="padding:4px 0">' + (ro ? 'No timetable yet.' : 'No rows yet. Add your first one.') + '</p>';
+    var copy = (!ro && !H.rows.length && H.prevDate) ? '<button class="linkbtn sm" data-l="hcopy" style="padding:0;text-align:left">Copy the timetable of ' + esc(A.fmtShort(H.prevDate)) + '</button>' : '';
+    var hc = (L.chefs || []).filter(function (c) { return !c.is_legion; });
     var marked = hc.filter(function (c) { return H.chefAtt[c.id]; }).length;
     var d = evDate(), prepMissing = H.tab === 'preparation' && !H.prep;
     function st(c, v, cls, label) { return '<button class="sb ' + cls + '" data-l="hch" data-id="' + c.id + '" data-v="' + v + '" aria-pressed="' + (H.chefAtt[c.id] === v) + '">' + label + '</button>'; }
@@ -789,17 +812,17 @@
     var inner = '' +
       '<div class="hdate"><span class="lh2" style="color:#E2D6CB">Reunion date</span><b class="display hdtext">' + esc(A.fmtLong(H.date)) + '</b>' +
       '<div class="hdrow"><span class="hcount">' + countdown(H.date) + '</span><label class="hdlab">Change the date<input type="date" id="h-date" value="' + H.date + '"></label></div></div>' +
-      '<div class="lcard flat"><div class="field" style="margin:0"><label for="h-theme" class="lh2">Sous Theme</label><input id="h-theme" class="hinput" data-hm="theme" placeholder="The title of this reunion" autocomplete="off" value="' + esc(H.theme) + '"></div></div>' +
-      '<div class="lcard flat"><div class="lrow"><h2 class="lh2">Timetable</h2><span class="mut sm" id="hmsave" aria-live="polite">' + esc(H.saving || 'Saves automatically') + '</span></div>' + rows + copy +
-      '<button class="lcta accent" data-l="hradd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a row</button></div>' +
-      '<div class="lcard flat"><h2 class="lh2">Notes</h2><textarea id="h-note" rows="5" data-hm="note" placeholder="Write anything worth remembering after the reunion" class="hnote">' + esc(H.note) + '</textarea>' +
-      '<span class="mut sm">Only leaders see this. Saved with this reunion date.</span></div>' +
-      '<div class="lcard flat"><h2 class="lh2">Equipiers at this reunion</h2>' + eqHtml + '</div>' +
+      '<div class="lcard flat"><div class="field" style="margin:0"><label for="h-theme" class="lh2">Sous Theme</label><input id="h-theme" class="hinput" data-hm="theme" placeholder="The title of this reunion" autocomplete="off" value="' + esc(H.theme) + '"' + RA + '></div></div>' +
+      '<div class="lcard flat"><div class="lrow"><h2 class="lh2">Timetable</h2><span class="mut sm" id="hmsave" aria-live="polite">' + esc(ro ? 'View only' : (H.saving || 'Saves automatically')) + '</span></div>' + rows + copy +
+      (ro ? '' : '<button class="lcta accent" data-l="hradd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a row</button>') + '</div>' +
+      '<div class="lcard flat"><h2 class="lh2">Notes</h2><textarea id="h-note" rows="5" data-hm="note" placeholder="' + (ro ? 'No notes' : 'Write anything worth remembering after the reunion') + '" class="hnote"' + RA + '>' + esc(H.note) + '</textarea>' +
+      (ro ? '' : '<span class="mut sm">Only leaders see this. Saved with this reunion date.</span>') + '</div>' +
+      (ro ? '' : '<div class="lcard flat"><h2 class="lh2">Equipiers at this reunion</h2>' + eqHtml + '</div>' +
       '<div class="lcard flat"><div class="lrow"><h2 class="lh2">Chefs attendance</h2><span class="mut sm"><b>' + marked + ' of ' + hc.length + ' marked</b></span></div>' +
       '<div class="two chtabs"><button class="sb" data-l="htab" data-v="reunion" aria-pressed="' + (H.tab === 'reunion') + '">Reunion</button><button class="sb" data-l="htab" data-v="preparation" aria-pressed="' + (H.tab === 'preparation') + '">Preparation day</button></div>' +
       (H.tab === 'preparation' ? '<label class="hdlab dark">Preparation day date<input type="date" id="h-prep" value="' + esc(H.prep || '') + '"></label>' : '') +
-      (prepMissing ? '<p class="empty" style="padding:4px 0">Choose the Preparation day date first.</p>' : chefRows) + '</div>' +
-      '<div class="formbar homebar"><button class="lcta" id="hsavebtn" data-l="hsaveall">Save</button><button class="sb pdfbtn" data-l="hpdf">Export as PDF (A4)</button><span class="mut sm" style="text-align:center">Everything also saves by itself. Press Save to be sure.</span></div>';
+      (prepMissing ? '<p class="empty" style="padding:4px 0">Choose the Preparation day date first.</p>' : chefRows) + '</div>') +
+      '<div class="formbar homebar">' + (ro ? '' : '<button class="lcta" id="hsavebtn" data-l="hsaveall">Save</button>') + '<button class="sb pdfbtn" data-l="hpdf">Export as PDF (A4)</button>' + (ro ? '' : '<span class="mut sm" style="text-align:center">Everything also saves by itself. Press Save to be sure.</span>') + '</div>';
     put(shell('home', 'Home', inner));
     document.querySelectorAll('.ttable textarea').forEach(autosize);
   }
@@ -926,14 +949,16 @@
   async function loadPlan() {
     var m = A.must(await sb.from('year_plan').select('name,description,habillage,augmentation').eq('id', 1));
     var it = A.must(await sb.from('year_plan_items').select('id,section,position,title,method,explication').order('position'));
+    if (RO()) it = (it || []).filter(function (x) { return x.section !== 'motivation'; });
     L.plan = { meta: (m && m[0]) || {}, items: (it || []).sort(function (a, b) { return a.position - b.position; }) };
   }
   function pItems(sec) { return L.plan.items.filter(function (x) { return x.section === sec; }); }
   function pItem(id) { return L.plan.items.find(function (x) { return String(x.id) === String(id); }); }
   function ptx(attr, id, val, ph, cls) {
-    return '<textarea rows="1" class="' + (cls || '') + '" data-pl="' + attr + '"' + (id ? ' data-id="' + id + '"' : '') + ' placeholder="' + esc(ph) + '" aria-label="' + esc(ph) + '">' + esc(val || '') + '</textarea>';
+    return '<textarea rows="1" class="' + (cls || '') + '" data-pl="' + attr + '"' + (id ? ' data-id="' + id + '"' : '') + ' placeholder="' + esc(RO() ? '' : ph) + '" aria-label="' + esc(ph) + '"' + (RO() ? ' readonly' : '') + '>' + esc(val || '') + '</textarea>';
   }
   function ptools(id, i, n) {
+    if (RO()) return '';
     return '<div class="tools"><button type="button" data-l="plmv" data-v="' + id + '" data-dir="-1" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
       '<button type="button" data-l="plmv" data-v="' + id + '" data-dir="1" aria-label="Move down"' + (i === n - 1 ? ' disabled' : '') + '>▼</button>' +
       '<button type="button" class="x" data-l="pldel" data-v="' + id + '" aria-label="Remove">✕</button></div>';
@@ -952,11 +977,11 @@
     var P = L.plan, steps = PSTEPS.map(function (s) {
       var a = pItems(s[0]);
       return '<article class="ystep" style="--k:' + s[3] + '"><header><span class="n">' + s[1] + '</span><h3>' + s[2] + '</h3><span class="cnt">' + plural(a.length, 'circle', 'circles') + '</span></header>' +
-        '<div class="units">' + a.map(function (x, i) { return punit(x, i, a.length); }).join('') + '</div><button type="button" class="add" data-l="pladd" data-v="' + s[0] + '">＋ Add a circle</button></article>';
+        '<div class="units">' + a.map(function (x, i) { return punit(x, i, a.length); }).join('') + '</div>' + (RO() ? '<div style="height:12px"></div>' : '<button type="button" class="add" data-l="pladd" data-v="' + s[0] + '">＋ Add a circle</button>') + '</article>';
     }).join('');
     function flow(sec, cls, addLabel) {
       var a = pItems(sec);
-      return '<div class="flow ' + cls + '">' + a.map(function (x, i) { return pnode(x, i, a.length); }).join('') + '</div><button type="button" class="addbig" data-l="pladd" data-v="' + sec + '">＋ ' + addLabel + '</button>';
+      return '<div class="flow ' + cls + '">' + a.map(function (x, i) { return pnode(x, i, a.length); }).join('') + '</div>' + (RO() ? '' : '<button type="button" class="addbig" data-l="pladd" data-v="' + sec + '">＋ ' + addLabel + '</button>');
     }
     function head(n, t, sub) { return '<div class="sh"><span class="num">' + n + '</span><h2>' + t + '<small>' + sub + '</small></h2></div>'; }
     var ma = pItems('motivation'), motiv = '<article class="ystep" style="--k:#BE185D"><div class="units">' + ma.map(function (x, i) { return punit(x, i, ma.length); }).join('') +
@@ -969,9 +994,9 @@
       '<section class="psec2">' + head(3, 'Projects during the year', 'Big moments, in order') + flow('project', 'proj', 'Add a project') + '</section>' +
       '<section class="psec2">' + head(4, 'Plan de rétention', 'How we keep our equipiers') + flow('retention', 'two ret', 'Add a retention action') + '</section>' +
       '<section class="psec2">' + head(5, 'Plan d\'augmentation', 'How we grow the legion') + pblock('Description', 'augmentation', 'Describe the growth plan…') + '</section>' +
-      '<section class="psec2">' + head(6, 'Plan de motivation des chefs', 'How we keep our chefs motivated') + motiv + '</section>' +
-      '<div class="formbar homebar"><button class="lcta" id="plsave" data-l="plsave">Save year plan</button><button class="sb pdfbtn" data-l="plpdf">Export as PDF (A4)</button>' +
-      '<span class="mut sm" id="plstat" style="text-align:center">Everything also saves by itself when you leave a field.</span></div></div>';
+      (RO() ? '' : '<section class="psec2">' + head(6, 'Plan de motivation des chefs', 'How we keep our chefs motivated') + motiv + '</section>') +
+      '<div class="formbar homebar">' + (RO() ? '' : '<button class="lcta" id="plsave" data-l="plsave">Save year plan</button>') + '<button class="sb pdfbtn" data-l="plpdf">Export as PDF (A4)</button>' +
+      (RO() ? '' : '<span class="mut sm" id="plstat" style="text-align:center">Everything also saves by itself when you leave a field.</span>') + '</div></div>';
     put(shell('plan', 'Year plan', inner));
     document.querySelectorAll('.yplan textarea').forEach(autosize);
   }
@@ -1070,7 +1095,7 @@
       (M.description && M.description.trim() ? '<div class="ydesc" style="margin-top:5mm">' + t(M.description) + '</div>' : '') +
       sec(1, 'Habillage', txt(M.habillage)) + sec(2, 'Sous Thème', stepsH || '<p class="pempty">Nothing yet.</p>') +
       sec(3, 'Projects during the year', nodes('project', '#4C3FA8')) + sec(4, 'Plan de rétention', nodes('retention', '#0F766E')) +
-      sec(5, 'Plan d\'augmentation', txt(M.augmentation)) + sec(6, 'Plan de motivation des chefs', motivH) +
+      sec(5, 'Plan d\'augmentation', txt(M.augmentation)) + (RO() ? '' : sec(6, 'Plan de motivation des chefs', motivH)) +
       '<div class="pfoot">Légion Ardents Saint Marc · Year plan' + (M.name ? ' · ' + t(M.name) : '') + '</div></div>';
     printSheet(h);
   }
@@ -1093,8 +1118,9 @@
   async function route(parts) {
     var p = parts[0] || 'home';
     closeCam(); clearTimeout(dateTimer); datePending = null;
+    if (RO() && ['home', 'chefs', 'chef', 'plan'].indexOf(p) < 0) { p = 'home'; parts = []; }
     cur = { name: p, arg: parts[1] || null };
-    await loadBase();
+    if (!RO()) await loadBase();
     if (p === 'attendance') { await loadAtt(); }
     else if (p === 'equipiers') { await loadEquipiers(); }
     else if (p === 'equipier') { await loadEdit(parts[1]); }
@@ -1115,6 +1141,7 @@
   app.addEventListener('click', async function (ev) {
     var t = ev.target.closest('[data-l]'); if (!t) return;
     var act = t.getAttribute('data-l'), v = t.getAttribute('data-v'), id = Number(t.getAttribute('data-id'));
+    if (RO() && ['chtab', 'hpdf', 'plpdf'].indexOf(act) < 0) return;   // sub-leader: read-only
     if (act === 'rule') { L.ruleId = Number(v); paintGive(); }
     else if (act === 'tog') { var k = Number(v); if (L.sel[k]) delete L.sel[k]; else L.sel[k] = true; paintGive(); }
     else if (act === 'selall') {
@@ -1177,6 +1204,7 @@
   });
   app.addEventListener('change', async function (ev) {
     var tg = ev.target, hk = tg.getAttribute && tg.getAttribute('data-hm');
+    if (RO() && tg.id !== 'h-date') return;
     if (hk && L.home) { homeField(hk, tg.getAttribute('data-id'), tg.value); return; }
     if ((tg.id === 'h-date' || tg.id === 'h-prep') && L.home) {
       // Typing a date fires a change for every digit. Wait until the person pauses,

@@ -12,7 +12,7 @@
   var PALETTE = [['#FF7900', '#1A1411'], ['#1A1411', '#FFFFFF'], ['#A63628', '#FFFFFF'], ['#F2C28C', '#1A1411']];
 
   var S = {
-    userId: null, leader: false,
+    userId: null, leader: false, sub: false,
     board: null,            // leaderboard rows
     profiles: {},           // equipier_profiles by id
     att: {},                // attendance_summary by equipier id
@@ -265,8 +265,14 @@
         S.userId = session.user.id;
         var r = await sb.rpc('is_leader');
         S.leader = r.data === true;
+        S.sub = false;
+        if (!S.leader) { var r2 = await sb.rpc('is_subleader'); S.sub = r2.data === true; }
       }
       var h = location.hash.replace(/^#\/?/, '').split('/');
+      if (S.sub) {   // sub-leaders only ever see the leader pages they were given
+        if (h[0] !== 'leader') { location.hash = '#/leader'; return; }
+        await window.AF.leader.route(h.slice(1)); window.scrollTo(0, 0); return;
+      }
       if (h[0] === 'equipiers') await renderEquipiers();
       else if (h[0] === 'chefs') await renderChefs();
       else if (h[0] === 'equipier' && h[1]) await renderProfile(h[1]);
@@ -291,7 +297,7 @@
     else if (act === 'logout') {
       try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { console.error(e); }
       try { Object.keys(localStorage).filter(function (k) { return /^sb-.*-auth-token/.test(k); }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
-      S.userId = null; S.board = null; S.leader = false; S.profiles = {}; S.att = {}; S.rounds = {}; S.photoUrls = {};
+      S.userId = null; S.board = null; S.leader = false; S.sub = false; S.profiles = {}; S.att = {}; S.rounds = {}; S.photoUrls = {};
       try { if (window.AF.leader) window.AF.leader.reset(); } catch (e) {}
       location.hash = '#/ranking'; route();
     }
@@ -316,7 +322,10 @@
       }
       if (leader) {
         var r = await sb.rpc('is_leader');
-        if (r.data !== true) { await sb.auth.signOut(); S.loginErr = 'This is not a leaders account.'; return renderLogin(); }
+        if (r.data !== true) {
+          var r2 = await sb.rpc('is_subleader');
+          if (r2.data !== true) { await sb.auth.signOut(); S.loginErr = 'This is not a leaders account.'; return renderLogin(); }
+        }
       }
       S.loginErr = ''; S.userId = null; S.board = null;
       location.hash = leader ? '#/leader' : '#/ranking';

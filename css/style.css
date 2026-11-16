@@ -543,3 +543,9 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 [dir=auto] .tools{direction:ltr}
 .yplan .circle textarea,.phero textarea{text-align:center}
 .ptable th,.ptable td{text-align:start}
+/* Sub-leader: read-only fields */
+.ttable input:disabled{color:var(--ink);-webkit-text-fill-color:var(--ink);opacity:1;background:#FBF6F0}
+.ttable textarea[readonly],.hinput[readonly],.hnote[readonly]{background:#FBF6F0;cursor:default}
+.ttable textarea[readonly]:focus,.hinput[readonly]:focus,.hnote[readonly]:focus{outline:0}
+.yplan textarea[readonly]:focus{outline:0;background:transparent}
+.yplan textarea[readonly]{cursor:default}
