@@ -58,11 +58,11 @@ group by c.id, a.kind;
 revoke all on public.chef_sub_directory, public.chef_sub_attendance from anon, authenticated;
 grant select on public.chef_sub_directory, public.chef_sub_attendance to authenticated;
 
--- 4. Chef photos: a sub-leader may see them (equipiers still may not)
+-- 4. Photos: keep the normal rule from script 15 (every logged-in user can see photos through signed links,
+--    chef photos included), so equipiers keep seeing the chefs' photos and the sub-leader can see them too.
 drop policy if exists "photos_read" on storage.objects;
 create policy "photos_read" on storage.objects
-  for select to authenticated
-  using (bucket_id = 'photos' and (name not like 'chefs/%' or public.is_leader() or public.is_subleader()));
+  for select to authenticated using (bucket_id = 'photos');
 
 -- 5. After running this script, create the sub-leader login in Authentication > Users
 --    (Auto confirm on), then run, with the real email:
