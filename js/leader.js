@@ -753,6 +753,7 @@
     var prev = null; all.forEach(function (r) { if (r.meeting_date < date) prev = r.meeting_date; });
     await loadChefs();
     var H = { date: date, exists: !!row, prep: row ? row.prep_date : null, note: row ? (row.note || '') : '', theme: row ? (row.theme || '') : '', desc: row ? (row.description || '') : '', chefId: row ? (row.chef_id || '') : '', tab: (L.home && L.home.date === date) ? L.home.tab : 'reunion', prevDate: prev, rows: [], chefAtt: {}, eq: null, saving: '' };
+    H.parts = []; if (row) H.parts = A.must(await sb.from('reunion_parts').select('id,position,title,material,explication').eq('meeting_date', date).order('position'));
     if (row) H.rows = A.must(await sb.from('timetable_rows').select('id,position,time_from,time_to,charge,chef_name').eq('meeting_date', date).order('position'));
     var eq = RO() ? [] : A.must(await sb.from('attendance').select('status,is_late').eq('meeting_date', date));
     H.eq = eq.length ? { present: 0, late: 0, excused: 0, absent: 0, total: eq.length } : null;
@@ -780,6 +781,86 @@
     H.exists = true;
   }
   function t5(v) { return v ? String(v).slice(0, 5) : ''; }
+  // ---- Partie, Jeux, Moyen: circles with optional Material and Explication boxes ----
+  function ptTx(attr, id, val, ph) {
+    return '<textarea rows="1" data-pt="' + attr + '" data-id="' + id + '" placeholder="' + esc(RO() ? '' : ph) + '" aria-label="' + esc(ph) + '"' + (RO() ? ' readonly' : '') + '>' + esc(val || '') + '</textarea>';
+  }
+  function ptBox(x, f, label) {
+    var has = (x[f] || '').trim() || (L.pshow || {})[x.id + ':' + f];
+    if (has) return '<div class="col"><span class="link">' + label + '</span><div class="blk">' + ptTx(f, x.id, x[f], label + '…') +
+      (RO() ? '' : '<button type="button" class="pt-rm" data-l="ptrm" data-v="' + x.id + '" data-f="' + f + '" aria-label="Remove the ' + label + ' box">✕</button>') + '</div></div>';
+    if (RO()) return '<div class="col"></div>';
+    return '<div class="col"><button type="button" class="pchip" data-l="ptshow" data-v="' + x.id + '" data-f="' + f + '">＋ ' + label + ' (optional)</button></div>';
+  }
+  function partsHtml() {
+    var a = L.home.parts || [], n = a.length;
+    var units = a.map(function (x, i) {
+      var tools = RO() ? '' : '<div class="tools"><button type="button" data-l="ptmv" data-v="' + x.id + '" data-dir="-1" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
+        '<button type="button" data-l="ptmv" data-v="' + x.id + '" data-dir="1" aria-label="Move down"' + (i === n - 1 ? ' disabled' : '') + '>▼</button>' +
+        '<button type="button" class="x" data-l="ptdel" data-v="' + x.id + '" aria-label="Remove">✕</button></div>';
+      return '<div class="unit">' + tools + '<div class="circle">' + ptTx('title', x.id, x.title, 'Partie / jeu') + '</div>' + ptBox(x, 'material', 'Material') + ptBox(x, 'explication', 'Explication') + '</div>';
+    }).join('');
+    return '<div class="units" style="padding:0">' + (units || (RO() ? '<p class="empty" style="padding:4px 0">Nothing yet.</p>' : '')) + '</div>' +
+      (RO() ? '' : '<button type="button" class="addbig" data-l="ptadd">＋ Add a circle</button>');
+  }
+  function repaintParts() { var el = document.getElementById('h-parts'); if (!el) return; el.innerHTML = partsHtml(); el.querySelectorAll('textarea').forEach(autosize); }
+  function ptItem(id) { return (L.home.parts || []).find(function (x) { return String(x.id) === String(id); }); }
+  function ptSync() {
+    document.querySelectorAll('#h-parts textarea[data-pt]').forEach(function (el) { var x = ptItem(el.getAttribute('data-id')); if (x) x[el.getAttribute('data-pt')] = el.value; });
+  }
+  async function ptField(el) {
+    var x = ptItem(el.getAttribute('data-id')), f = el.getAttribute('data-pt'); if (!x) return;
+    x[f] = el.value; var u = {}; u[f] = nval(el.value);
+    await hmTry(async function () { A.must(await sb.from('reunion_parts').update(u).eq('id', x.id)); });
+  }
+  async function ptAdd() {
+    var H = L.home; if (L.busy) return; L.busy = true; ptSync();
+    try {
+      await ensureReunion();
+      var r = A.must(await sb.from('reunion_parts').insert({ meeting_date: H.date, position: H.parts.length + 1 }).select('id,position,title,material,explication').single());
+      H.parts.push(r); repaintParts();
+      var t = document.querySelector('#h-parts [data-id="' + r.id + '"][data-pt=title]'); if (t) t.focus();
+    } catch (e) { fail(e, 'Could not add: ' + (e && e.message ? e.message : e)); }
+    L.busy = false;
+  }
+  async function ptMove(id, dir) {
+    var H = L.home, x = ptItem(id); if (!x || L.busy) return; ptSync();
+    var a = H.parts, k = a.indexOf(x), j = k + dir; if (j < 0 || j >= a.length) return;
+    L.busy = true; var t = a[k]; a[k] = a[j]; a[j] = t;
+    try {
+      await Promise.all(a.map(function (c, i) {
+        if (c.position === i + 1) return null;
+        return sb.from('reunion_parts').update({ position: i + 1 }).eq('id', c.id).then(function (r) { A.must(r); c.position = i + 1; });
+      }));
+    } catch (e) { fail(e); }
+    L.busy = false; repaintParts();
+  }
+  async function ptDel(id) {
+    var H = L.home, x = ptItem(id); if (!x || L.busy) return; ptSync();
+    if ((x.title || x.material || x.explication) && !window.confirm('Remove this circle and its boxes?')) return;
+    L.busy = true;
+    try {
+      A.must(await sb.from('reunion_parts').delete().eq('id', x.id));
+      H.parts = H.parts.filter(function (y) { return y !== x; });
+      await Promise.all(H.parts.map(function (c, i) {
+        if (c.position === i + 1) return null;
+        return sb.from('reunion_parts').update({ position: i + 1 }).eq('id', c.id).then(function () { c.position = i + 1; });
+      }));
+    } catch (e) { fail(e); }
+    L.busy = false; repaintParts();
+  }
+  async function ptRm(id, f) {
+    var x = ptItem(id); if (!x) return; ptSync();
+    if ((x[f] || '').trim() && !window.confirm('Remove this box and its text?')) return;
+    x[f] = ''; if (L.pshow) delete L.pshow[x.id + ':' + f];
+    var u = {}; u[f] = null;
+    await hmTry(async function () { A.must(await sb.from('reunion_parts').update(u).eq('id', x.id)); });
+    repaintParts();
+  }
+  function ptShow(id, f) {
+    ptSync(); L.pshow = L.pshow || {}; L.pshow[id + ':' + f] = true; repaintParts();
+    var t = document.querySelector('#h-parts [data-id="' + id + '"][data-pt=' + f + ']'); if (t) t.focus();
+  }
   function chefCard(id) {
     var c = id ? chefById(id) : null, ro = RO();
     if (!c) return '<p class="empty" style="padding:4px 0">' + (ro ? 'No chef chosen yet.' : 'No chef chosen for this reunion yet.') + '</p>';
@@ -826,6 +907,7 @@
       '<div class="lcard flat"><h2 class="lh2">Reunion description</h2><textarea id="h-desc" rows="4" data-hm="desc" placeholder="' + (ro ? 'No description' : 'What is this reunion about?') + '" class="hnote"' + RA + '>' + esc(H.desc) + '</textarea></div>' +
       '<div class="lcard flat"><div class="lrow"><h2 class="lh2">Timetable</h2><span class="mut sm" id="hmsave" aria-live="polite">' + esc(ro ? 'View only' : (H.saving || 'Saves automatically')) + '</span></div>' + rows + copy +
       (ro ? '' : '<button class="lcta accent" data-l="hradd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a row</button>') + '</div>' +
+      (ro && !(H.parts || []).length ? '' : '<div class="lcard flat"><h2 class="lh2">Partie, Jeux, Moyen</h2><div class="yplan yparts' + (ro ? ' ro' : '') + '" id="h-parts">' + partsHtml() + '</div></div>') +
       '<div class="lcard flat"><h2 class="lh2">Notes</h2><textarea id="h-note" rows="5" data-hm="note" placeholder="' + (ro ? 'No notes' : 'Write anything worth remembering after the reunion') + '" class="hnote"' + RA + '>' + esc(H.note) + '</textarea>' +
       (ro ? '' : '<span class="mut sm">Only leaders see this. Saved with this reunion date.</span>') + '</div>' +
       (ro ? '' : '<div class="lcard flat"><h2 class="lh2">Equipiers at this reunion</h2>' + eqHtml + '</div>' +
@@ -835,7 +917,7 @@
       (prepMissing ? '<p class="empty" style="padding:4px 0">Choose the Preparation day date first.</p>' : chefRows) + '</div>') +
       '<div class="formbar homebar">' + (ro ? '' : '<button class="lcta" id="hsavebtn" data-l="hsaveall">Save</button>') + '<button class="sb pdfbtn" data-l="hpdf">Export as PDF (A4)</button>' + (ro ? '' : '<span class="mut sm" style="text-align:center">Everything also saves by itself. Press Save to be sure.</span>') + '</div>';
     put(shell('home', 'Home', inner));
-    document.querySelectorAll('.ttable textarea').forEach(autosize);
+    document.querySelectorAll('.ttable textarea, #h-parts textarea').forEach(autosize);
   }
   function t12(v) {
     var m = /^(\d{1,2}):(\d{2})/.exec(v || ''); if (!m) return v || '';
@@ -860,6 +942,12 @@
       var tm = r.f ? (t12(r.f) + (r.t ? ' – ' + t12(r.t) : '')) : t12(r.t || '');
       return '<tr><td class="pn">' + (i + 1) + '</td><td class="pt">' + esc(tm) + '</td><td>' + esc(r.c) + '</td><td class="pw">' + esc(r.w) + '</td></tr>';
     }).join('');
+    ptSync();
+    var pts = (L.home.parts || []).filter(function (x) { return (x.title || x.material || x.explication || '').trim(); });
+    var partsPdf = pts.length ? '<div class="psec"><span class="plab">Partie, Jeux, Moyen</span><div class="yst">' + pts.map(function (x) {
+      function bx(l, v) { return (v || '').trim() ? '<div class="yb"><i style="color:#B34F00">' + l + '</i>' + esc(v.trim()) + '</div>' : '<div></div>'; }
+      return '<div class="yu"><div class="yc" style="border-color:#FF7A00">' + esc((x.title || '').trim()) + '</div>' + bx('Material', x.material) + bx('Explication', x.explication) + '</div>';
+    }).join('') + '</div></div>' : '';
     var h = '<div class="pp">' +
       '<div class="pband"><img src="assets/ardents.jpg" alt=""><div><b>Légion Ardents Saint Marc</b><span>Reunion programme</span></div></div>' +
       '<div class="pdate"><span class="pwd">' + esc(wd) + '</span><span class="pbig">' + esc(dm) + '</span><span class="pyr">' + yr + '</span></div>' +
@@ -868,6 +956,7 @@
       (desc ? '<div class="psec"><span class="plab">Reunion description</span><div class="pnote">' + esc(desc) + '</div></div>' : '') +
       '<div class="psec"><span class="plab">Timetable</span>' +
       (tr ? '<table class="ptable"><thead><tr><th>#</th><th>Time</th><th>Charge</th><th>Chef du Charge</th></tr></thead><tbody>' + tr + '</tbody></table>' : '<p class="pempty">No timetable yet.</p>') + '</div>' +
+      partsPdf +
       (note ? '<div class="psec"><span class="plab">Notes</span><div class="pnote">' + esc(note) + '</div></div>' : '') +
       '<div class="pfoot">Légion Ardents Saint Marc · ' + esc(wd) + ' ' + esc(dm) + ' ' + yr + '</div></div>';
     h = '<table class="pwrap"><thead><tr><td><div class="psp1"></div></td></tr></thead><tfoot><tr><td><div class="psp2"></div></td></tr></tfoot><tbody><tr><td class="pbody">' + h + '</td></tr></tbody></table>';
@@ -899,6 +988,8 @@
         out.push({ id: r.id, meeting_date: H.date, position: r.position, time_from: r.time_from, time_to: r.time_to, charge: r.charge, chef_name: r.chef_name });
       });
       if (out.length) A.must(await sb.from('timetable_rows').upsert(out, { onConflict: 'id' }));
+      ptSync();
+      if (H.parts && H.parts.length) A.must(await sb.from('reunion_parts').upsert(H.parts.map(function (x) { return { id: x.id, meeting_date: H.date, position: x.position, title: nval(x.title), material: nval(x.material), explication: nval(x.explication) }; }), { onConflict: 'id' }));
       hsave('All changes saved'); A.toast('Home saved');
     } catch (e) { hsave('Not saved'); fail(e, 'Could not save: ' + (e && e.message ? e.message : e)); }
     L.busy = false; if (btn) { btn.disabled = false; btn.textContent = 'Save'; }
@@ -1194,6 +1285,11 @@
     else if (act === 'rdel') delRule(id);
     else if (act === 'htab') { L.home.tab = v; try { await loadChefAtt(); } catch (e) { fail(e); } paintHome(); }
     else if (act === 'hsaveall') homeSaveAll();
+    else if (act === 'ptadd') ptAdd();
+    else if (act === 'ptmv') ptMove(v, Number(t.getAttribute('data-dir')));
+    else if (act === 'ptdel') ptDel(v);
+    else if (act === 'ptshow') ptShow(v, t.getAttribute('data-f'));
+    else if (act === 'ptrm') ptRm(v, t.getAttribute('data-f'));
     else if (act === 'plsave') plSaveAll();
     else if (act === 'plpdf') planPdf();
     else if (act === 'pladd') plAdd(v);
@@ -1224,6 +1320,7 @@
   app.addEventListener('change', async function (ev) {
     var tg = ev.target, hk = tg.getAttribute && tg.getAttribute('data-hm');
     if (RO() && tg.id !== 'h-date') return;
+    if (tg.getAttribute && tg.getAttribute('data-pt') && L.home) { ptField(tg); return; }
     if (hk && L.home) { homeField(hk, tg.getAttribute('data-id'), tg.value); return; }
     if ((tg.id === 'h-date' || tg.id === 'h-prep') && L.home) {
       // Typing a date fires a change for every digit. Wait until the person pauses,
