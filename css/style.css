@@ -549,3 +549,4 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 .ttable textarea[readonly]:focus,.hinput[readonly]:focus,.hnote[readonly]:focus{outline:0}
 .yplan textarea[readonly]:focus{outline:0;background:transparent}
 .yplan textarea[readonly]{cursor:default}
+#h-chef{width:100%;min-height:48px;border:1.5px solid #D9CBBD;border-radius:12px;padding:0 12px;font:inherit;background:#fff;color:var(--ink)}

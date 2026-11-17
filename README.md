@@ -48,7 +48,7 @@ The same app adapts to wide screens.
 - Arabic and English: text is written and aligned right-to-left or left-to-right automatically, depending on the letters
 
 **For leaders** (one shared leaders login)
-- **Home** (opens first): the reunion date with a countdown, the *Sous Theme* (title of the reunion), an editable timetable (a real table: from, to, Charge, Chef du Charge, 12-hour times), **Notes**, the equipiers present, late, excused and absent, and the **Chefs attendance** for the Reunion and for the Preparation day. Everything saves automatically for that reunion date (or with the **Save** button), and past reunions keep their history
+- **Home** (opens first): the reunion date with a countdown, the **Chef du Réunion** (the chef chosen for that reunion, different each time), the *Sous Theme* (title of the reunion), a **Reunion description**, an editable timetable (a real table: from, to, Charge, Chef du Charge, 12-hour times), **Notes**, the equipiers present, late, excused and absent, and the **Chefs attendance** for the Reunion and for the Preparation day. Everything saves automatically for that reunion date (or with the **Save** button), and past reunions keep their history
 - **Export the reunion as an A4 PDF** (date, Sous Theme, timetable, notes) with the Légion header, page margins on every sheet and no browser header or footer
 - **Chefs**: photo, phone, role and a private note for each chef, plus attendance statistics (attended, late, excused, absent) for the Preparation day and the Reunion. The **Chef du Légion** is pinned first, has a description instead of a note, and is left out of the attendance count. Arrange the order with the arrows
 - **Year plan** (*campagne d'année*): the campaign name and description, 1. Habillage, 2. Sous Thème (Voir, Réfléchir, Agir, Évaluer, each with as many circles as you like, every circle with a Method block and an Explication block), 3. Projects during the year, 4. Plan de rétention, 5. Plan d'augmentation and 6. Plan de motivation des chefs. Circles can be added, reordered with the arrows and removed, and the whole plan exports as an A4 PDF
@@ -61,7 +61,7 @@ The same app adapts to wide screens.
 - **Data export**: a CSV download and a printable data sheet for camps and trips
 
 **For the sub-leader** (a separate, read-only login)
-- **Home**: reunion date, Sous Theme, timetable and Notes only, with the PDF export
+- **Home**: reunion date, Chef du Réunion, Sous Theme, Reunion description, timetable and Notes only, with the PDF export
 - **Chefs**: photo, name, role, phone and each chef's attendance numbers, never the notes or the Chef du Légion description
 - **Year plan**: sections 1 to 5, without the Plan de motivation des chefs
 - Nothing can be edited, and every other page sends the sub-leader back to Home. The limits are enforced in the database, not just hidden on the page
@@ -104,7 +104,7 @@ js/app.js           login (equipier, leader, sub-leader), ranking, equipier list
 js/leader.js        leader dashboard (home, chefs, year plan, give points, attendance, equipiers, rules, data export) and the read-only sub-leader view
 vendor/supabase.js  Supabase client, copied here so there is no CDN dependency
 assets/             logos
-db/                 SQL scripts, run in order in the Supabase SQL Editor (12 Home and Chefs, 13 theme, 14 Chef du Légion, 15 chef directory, 16 and 17 Year plan, 18 sub-leader)
+db/                 SQL scripts, run in order in the Supabase SQL Editor (12 Home and Chefs, 13 theme, 14 Chef du Légion, 15 chef directory, 16 and 17 Year plan, 18 sub-leader, 19 reunion description, 20 chef of the reunion)
 docs/screenshots/   images used in this README
 .github/workflows/  backup.yml and keepalive.yml
 ```

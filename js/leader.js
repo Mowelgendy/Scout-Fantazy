@@ -743,7 +743,7 @@
     return Math.abs(d) + ' days ago';
   }
   async function loadHome(date) {
-    var all = A.must(await sb.from('reunions').select('meeting_date,prep_date,note,theme').order('meeting_date'));
+    var all = A.must(await sb.from('reunions').select('meeting_date,prep_date,note,theme,description,chef_id').order('meeting_date'));
     var today = A.todayIso();
     if (!date) {
       var next = all.find(function (r) { return r.meeting_date >= today; });
@@ -751,8 +751,8 @@
     }
     var row = all.find(function (r) { return r.meeting_date === date; }) || null;
     var prev = null; all.forEach(function (r) { if (r.meeting_date < date) prev = r.meeting_date; });
-    if (!RO()) await loadChefs();
-    var H = { date: date, exists: !!row, prep: row ? row.prep_date : null, note: row ? (row.note || '') : '', theme: row ? (row.theme || '') : '', tab: (L.home && L.home.date === date) ? L.home.tab : 'reunion', prevDate: prev, rows: [], chefAtt: {}, eq: null, saving: '' };
+    await loadChefs();
+    var H = { date: date, exists: !!row, prep: row ? row.prep_date : null, note: row ? (row.note || '') : '', theme: row ? (row.theme || '') : '', desc: row ? (row.description || '') : '', chefId: row ? (row.chef_id || '') : '', tab: (L.home && L.home.date === date) ? L.home.tab : 'reunion', prevDate: prev, rows: [], chefAtt: {}, eq: null, saving: '' };
     if (row) H.rows = A.must(await sb.from('timetable_rows').select('id,position,time_from,time_to,charge,chef_name').eq('meeting_date', date).order('position'));
     var eq = RO() ? [] : A.must(await sb.from('attendance').select('status,is_late').eq('meeting_date', date));
     H.eq = eq.length ? { present: 0, late: 0, excused: 0, absent: 0, total: eq.length } : null;
@@ -780,6 +780,11 @@
     H.exists = true;
   }
   function t5(v) { return v ? String(v).slice(0, 5) : ''; }
+  function chefCard(id) {
+    var c = id ? chefById(id) : null, ro = RO();
+    if (!c) return '<p class="empty" style="padding:4px 0">' + (ro ? 'No chef chosen yet.' : 'No chef chosen for this reunion yet.') + '</p>';
+    return '<div class="chrow"><a class="chcard' + (c.is_legion ? ' legion' : '') + '" href="#/leader/chef/' + c.id + '">' + cav(c, 56, 22) + '<span class="chtxt">' + (c.is_legion ? '<span class="legbadge">Chef du Légion</span>' : '') + '<b>' + esc(c.name) + '</b>' + (c.role ? '<span class="chrole">' + esc(c.role) + '</span>' : '') + (c.phone ? '<span class="mut sm" dir="ltr">' + esc(c.phone) + '</span>' : '') + '</span></a></div>';
+  }
   function paintHome() {
     var H = L.home, today = A.todayIso();
     var tile = function (n, label, cls) { return '<div class="atile ' + cls + '"><b class="display">' + n + '</b><span>' + label + '</span></div>'; };
@@ -801,6 +806,10 @@
       ? '<div class="ttwrap"><table class="ttable"><thead><tr><th>Time</th><th>Charge</th><th>Chef du Charge</th>' + (ro ? '' : '<th><span class="sr">Remove</span></th>') + '</tr></thead><tbody>' + trs + '</tbody></table></div>'
       : '<p class="empty" style="padding:4px 0">' + (ro ? 'No timetable yet.' : 'No rows yet. Add your first one.') + '</p>';
     var copy = (!ro && !H.rows.length && H.prevDate) ? '<button class="linkbtn sm" data-l="hcopy" style="padding:0;text-align:left">Copy the timetable of ' + esc(A.fmtShort(H.prevDate)) + '</button>' : '';
+    var legBox = '<div class="lcard flat"><h2 class="lh2">Chef du Réunion</h2>' +
+      (ro ? '' : '<div class="field" style="margin:0 0 10px"><label for="h-chef" class="sr">Choose the chef of this reunion</label><select id="h-chef" data-hm="chefsel"><option value="">Choose a chef…</option>' +
+        (L.chefs || []).map(function (c) { return '<option value="' + c.id + '"' + (String(c.id) === String(H.chefId) ? ' selected' : '') + '>' + esc(c.name) + (c.role ? ' · ' + esc(c.role) : '') + '</option>'; }).join('') + '</select></div>') +
+      '<div id="h-chefcard">' + chefCard(H.chefId) + '</div></div>';
     var hc = (L.chefs || []).filter(function (c) { return !c.is_legion; });
     var marked = hc.filter(function (c) { return H.chefAtt[c.id]; }).length;
     var d = evDate(), prepMissing = H.tab === 'preparation' && !H.prep;
@@ -812,7 +821,9 @@
     var inner = '' +
       '<div class="hdate"><span class="lh2" style="color:#E2D6CB">Reunion date</span><b class="display hdtext">' + esc(A.fmtLong(H.date)) + '</b>' +
       '<div class="hdrow"><span class="hcount">' + countdown(H.date) + '</span><label class="hdlab">Change the date<input type="date" id="h-date" value="' + H.date + '"></label></div></div>' +
+      legBox +
       '<div class="lcard flat"><div class="field" style="margin:0"><label for="h-theme" class="lh2">Sous Theme</label><input id="h-theme" class="hinput" data-hm="theme" placeholder="The title of this reunion" autocomplete="off" value="' + esc(H.theme) + '"' + RA + '></div></div>' +
+      '<div class="lcard flat"><h2 class="lh2">Reunion description</h2><textarea id="h-desc" rows="4" data-hm="desc" placeholder="' + (ro ? 'No description' : 'What is this reunion about?') + '" class="hnote"' + RA + '>' + esc(H.desc) + '</textarea></div>' +
       '<div class="lcard flat"><div class="lrow"><h2 class="lh2">Timetable</h2><span class="mut sm" id="hmsave" aria-live="polite">' + esc(ro ? 'View only' : (H.saving || 'Saves automatically')) + '</span></div>' + rows + copy +
       (ro ? '' : '<button class="lcta accent" data-l="hradd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a row</button>') + '</div>' +
       '<div class="lcard flat"><h2 class="lh2">Notes</h2><textarea id="h-note" rows="5" data-hm="note" placeholder="' + (ro ? 'No notes' : 'Write anything worth remembering after the reunion') + '" class="hnote"' + RA + '>' + esc(H.note) + '</textarea>' +
@@ -833,7 +844,8 @@
   }
   function homePdf() {
     var H = L.home; if (!H) return;
-    var theme = (val('h-theme') || '').trim(), note = (val('h-note') || '').trim();
+    var theme = (val('h-theme') || '').trim(), note = (val('h-note') || '').trim(), desc = (val('h-desc') || '').trim();
+    var lgc = chefById(val('h-chef') || (L.home && L.home.chefId) || '');
     var rows = [];
     document.querySelectorAll('.ttable tr[data-row]').forEach(function (tr) {
       function g(k) { var el = tr.querySelector('[data-hm=' + k + ']'); return el ? el.value.trim() : ''; }
@@ -851,7 +863,9 @@
     var h = '<div class="pp">' +
       '<div class="pband"><img src="assets/ardents.jpg" alt=""><div><b>Légion Ardents Saint Marc</b><span>Reunion programme</span></div></div>' +
       '<div class="pdate"><span class="pwd">' + esc(wd) + '</span><span class="pbig">' + esc(dm) + '</span><span class="pyr">' + yr + '</span></div>' +
+      (lgc ? '<div class="psec"><span class="plab">Chef du Réunion</span><div class="pnote" style="font-weight:700">' + esc(lgc.name) + (lgc.role ? ' · ' + esc(lgc.role) : '') + '</div></div>' : '') +
       '<div class="psec"><span class="plab">Sous Theme</span><div class="ptheme">' + (theme ? esc(theme) : '—') + '</div></div>' +
+      (desc ? '<div class="psec"><span class="plab">Reunion description</span><div class="pnote">' + esc(desc) + '</div></div>' : '') +
       '<div class="psec"><span class="plab">Timetable</span>' +
       (tr ? '<table class="ptable"><thead><tr><th>#</th><th>Time</th><th>Charge</th><th>Chef du Charge</th></tr></thead><tbody>' + tr + '</tbody></table>' : '<p class="pempty">No timetable yet.</p>') + '</div>' +
       (note ? '<div class="psec"><span class="plab">Notes</span><div class="pnote">' + esc(note) + '</div></div>' : '') +
@@ -874,9 +888,9 @@
     hsave('Saving…');
     try {
       await ensureReunion();
-      var theme = nval(val('h-theme')), note = nval(val('h-note'));
-      A.must(await sb.from('reunions').update({ theme: theme, note: note, updated_at: new Date().toISOString() }).eq('meeting_date', H.date));
-      H.theme = theme || ''; H.note = note || '';
+      var theme = nval(val('h-theme')), note = nval(val('h-note')), desc = nval(val('h-desc')), chefSel = val('h-chef') || null;
+      A.must(await sb.from('reunions').update({ theme: theme, note: note, description: desc, chef_id: chefSel, updated_at: new Date().toISOString() }).eq('meeting_date', H.date));
+      H.theme = theme || ''; H.note = note || ''; H.desc = desc || ''; H.chefId = chefSel || '';
       var out = [];
       document.querySelectorAll('.ttable tr[data-row]').forEach(function (tr) {
         var id = tr.getAttribute('data-row'), r = H.rows.find(function (x) { return String(x.id) === String(id); }); if (!r) return;
@@ -897,6 +911,11 @@
   async function homeField(k, id, value) {
     var H = L.home;
     if (k === 'theme') { await hmTry(async function () { await ensureReunion(); A.must(await sb.from('reunions').update({ theme: nval(value), updated_at: new Date().toISOString() }).eq('meeting_date', H.date)); H.theme = value; }); return; }
+    if (k === 'chefsel') {
+      await hmTry(async function () { await ensureReunion(); A.must(await sb.from('reunions').update({ chef_id: value || null, updated_at: new Date().toISOString() }).eq('meeting_date', H.date)); H.chefId = value || ''; });
+      var cc = document.getElementById('h-chefcard'); if (cc) cc.innerHTML = chefCard(H.chefId); return;
+    }
+    if (k === 'desc') { await hmTry(async function () { await ensureReunion(); A.must(await sb.from('reunions').update({ description: nval(value), updated_at: new Date().toISOString() }).eq('meeting_date', H.date)); H.desc = value; }); return; }
     if (k === 'note') { await hmTry(async function () { await ensureReunion(); A.must(await sb.from('reunions').update({ note: nval(value), updated_at: new Date().toISOString() }).eq('meeting_date', H.date)); H.note = value; }); return; }
     var r = H.rows.find(function (x) { return String(x.id) === String(id); }); if (!r) return;
     var col = { from: 'time_from', to: 'time_to', charge: 'charge', chef: 'chef_name' }[k];
