@@ -44,7 +44,7 @@
       (RO() ? '<nav class="ltabs">' + tab('#/leader', 'home', 'Home') + tab('#/leader/chefs', 'chefs', 'Chefs') + tab('#/leader/plan', 'plan', 'Year plan') + '</nav>' : '') +
       (RO() ? '' : '<nav class="ltabs">' + tab('#/leader', 'home', 'Home') + tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/attendance', 'attendance', 'Attendance') +
       tab('#/leader/give', 'give', 'Give points') + tab('#/leader/rules', 'rules', 'Rules') +
-      '<a class="ltab lview" href="#/ranking">Ranking</a>' + tab('#/leader/chefs', 'chefs', 'Chefs') + tab('#/leader/plan', 'plan', 'Year plan') + tab('#/leader/safety', 'safety', 'Data export') + '</nav>') +
+      '<a class="ltab lview" href="#/ranking">Ranking</a>' + tab('#/leader/chefs', 'chefs', 'Chefs') + tab('#/leader/plan', 'plan', 'Year plan') + tab('#/leader/hacker', 'hacker', 'The Hacker') + tab('#/leader/safety', 'safety', 'Data export') + '</nav>') +
       '<div class="lfoot"><img src="assets/hearts.svg" alt="À Coeurs Vaillants logo"><button class="signout" data-act="logout">Sign out</button></div>' +
       '</aside><main class="lmain"><h1 class="ltitle">' + esc(title) + '</h1><div class="lbody">' + inner + '</div></main></div>';
   }
@@ -1226,8 +1226,152 @@
   app.addEventListener('change', function (ev) { if (L.plan && ev.target.matches && ev.target.matches('.yplan textarea[data-pl]')) plField(ev.target); });
   app.addEventListener('input', function (ev) { if (ev.target.matches && ev.target.matches('.yplan textarea')) autosize(ev.target); });
 
+  // ---------- The Hacker - Habillage (leaders only) ----------
+  var HK_MAX = 50 * 1024 * 1024;
+  async function loadHacker() {
+    var m = A.must(await sb.from('hacker').select('video_path,video_name,video_size,video_url').eq('id', 1));
+    var it = A.must(await sb.from('hacker_missions').select('id,position,title,description,done').order('position'));
+    L.hk = { meta: (m && m[0]) || {}, items: it || [], src: null, busy: false };
+    if (L.hk.meta.video_path) {
+      var s = await sb.storage.from('hacker').createSignedUrl(L.hk.meta.video_path, 21600);
+      L.hk.src = s && s.data ? s.data.signedUrl : null;
+    }
+  }
+  function hkItem(id) { return L.hk.items.find(function (x) { return String(x.id) === String(id); }); }
+  function ytId(u) {
+    var m = String(u || '').match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/);
+    return m ? m[1] : null;
+  }
+  function hkScreen() {
+    var M = L.hk.meta;
+    if (L.hk.src) return '<video controls playsinline preload="metadata" src="' + esc(L.hk.src) + '"></video>';
+    if (M.video_url) {
+      var y = ytId(M.video_url);
+      if (y) return '<iframe src="https://www.youtube.com/embed/' + y + '" title="Hacker video" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>';
+      return '<video controls playsinline preload="metadata" src="' + esc(M.video_url) + '"></video>';
+    }
+    return '<div class="hk-empty"><b>▶</b>No video yet.<br>Upload one, or paste a link.</div>';
+  }
+  function paintHacker() {
+    var M = L.hk.meta, has = !!(M.video_path || M.video_url), n = L.hk.items.length, d = L.hk.items.filter(function (x) { return x.done; }).length;
+    var info = M.video_path ? esc(M.video_name || 'video') + ' · ' + ((M.video_size || 0) / 1048576).toFixed(1) + ' MB' : (M.video_url ? 'Link video' : '—');
+    var list = L.hk.items.map(function (x, i) {
+      return '<li class="hk-m' + (x.done ? ' done' : '') + '"><label class="hk-tick"><input type="checkbox" data-l="hkdone" data-v="' + x.id + '"' + (x.done ? ' checked' : '') + ' aria-label="Mission done"><span></span></label>' +
+        '<div class="hk-body"><span class="hk-n">MISSION ' + String(i + 1).padStart(2, '0') + '</span>' +
+        '<textarea rows="1" data-hk="title" data-id="' + x.id + '" placeholder="Mission title" aria-label="Mission title">' + esc(x.title || '') + '</textarea>' +
+        '<textarea rows="1" class="d" data-hk="description" data-id="' + x.id + '" placeholder="What does the Hacker ask?" aria-label="Mission description">' + esc(x.description || '') + '</textarea></div>' +
+        '<div class="tools"><button type="button" data-l="hkmv" data-v="' + x.id + '" data-dir="-1" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
+        '<button type="button" data-l="hkmv" data-v="' + x.id + '" data-dir="1" aria-label="Move down"' + (i === n - 1 ? ' disabled' : '') + '>▼</button>' +
+        '<button type="button" class="x" data-l="hkdel" data-v="' + x.id + '" aria-label="Delete mission">✕</button></div></li>';
+    }).join('');
+    var inner = '<div class="hacker"><div class="hk-hero"><div class="pr">root@ardents:~$ ./habillage --year</div><h2>The Hacker<span> - Habillage</span><i class="cur"></i></h2><p>Our habillage this year. The video, then the missions the Hacker wants us to do.</p></div>' +
+      '<div class="hk-grid"><section class="hk-panel"><div class="hk-ph"><h3>&gt; Hacker video</h3><small id="hkstat">' + (has ? 'ready' : 'no video yet') + '</small></div>' +
+      '<div class="hk-screen">' + hkScreen() + '</div><div class="hk-info">' + info + '</div>' +
+      '<div class="hk-btns"><input type="file" id="hkfile" accept="video/*" hidden><button type="button" class="hk-btn" data-l="hkup">' + (has ? 'Replace video' : 'Upload video') + '</button>' +
+      (has ? '<button type="button" class="hk-btn red" data-l="hkrm">Remove video</button>' : '') + '</div>' +
+      '<p class="hk-hint">Upload limit is 50 MB. Longer than that? Compress it first, or paste a link below (YouTube or a direct video link).</p>' +
+      '<div class="hk-link"><input type="url" id="hklink" placeholder="https://youtu.be/…" value="' + esc(M.video_url || '') + '" aria-label="Video link"><button type="button" class="hk-btn ghost" data-l="hklink">Use link</button></div></section>' +
+      '<section class="hk-panel"><div class="hk-ph"><h3>&gt; Missions</h3><small>' + d + ' of ' + n + ' done</small></div>' +
+      '<ol class="hk-list">' + (list || '<li class="hk-none">No missions yet.</li>') + '</ol>' +
+      '<div class="hk-btns"><button type="button" class="hk-btn" data-l="hkadd">+ Add Mission</button></div></section></div></div>';
+    put(shell('hacker', 'The Hacker - Habillage', inner));
+    document.querySelectorAll('.hacker textarea').forEach(autosize);
+  }
+  function hkStat(t) { var e = document.getElementById('hkstat'); if (e) e.textContent = t; }
+  async function hkUpload(file) {
+    if (!file || L.hk.busy) return;
+    if (file.size > HK_MAX) { A.toast('That video is ' + (file.size / 1048576).toFixed(0) + ' MB. The limit is 50 MB. Compress it, or paste a link instead.', true); return; }
+    L.hk.busy = true; hkStat('Uploading… please wait');
+    var old = L.hk.meta.video_path, path = 'video-' + Date.now() + '.' + ((file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4');
+    try {
+      var up = await sb.storage.from('hacker').upload(path, file, { contentType: file.type || 'video/mp4', upsert: false });
+      if (up.error) throw up.error;
+      A.must(await sb.from('hacker').update({ video_path: path, video_name: file.name, video_size: file.size, video_url: null, updated_at: new Date().toISOString() }).eq('id', 1));
+      if (old) { try { await sb.storage.from('hacker').remove([old]); } catch (e) { console.error(e); } }
+      await loadHacker(); A.toast('Video uploaded');
+    } catch (e) { fail(e, 'Upload failed: ' + (e && e.message ? e.message : e)); }
+    L.hk.busy = false; paintHacker();
+  }
+  async function hkRemove() {
+    if (L.hk.busy || !window.confirm('Remove the video?')) return;
+    L.hk.busy = true;
+    try {
+      var old = L.hk.meta.video_path;
+      A.must(await sb.from('hacker').update({ video_path: null, video_name: null, video_size: null, video_url: null, updated_at: new Date().toISOString() }).eq('id', 1));
+      if (old) { try { await sb.storage.from('hacker').remove([old]); } catch (e) { console.error(e); } }
+      await loadHacker();
+    } catch (e) { fail(e); }
+    L.hk.busy = false; paintHacker();
+  }
+  async function hkLink() {
+    var u = val('hklink').trim();
+    if (!/^https?:\/\//i.test(u)) { A.toast('Paste a full link that starts with https://', true); return; }
+    if (L.hk.busy) return; L.hk.busy = true;
+    try {
+      var old = L.hk.meta.video_path;
+      A.must(await sb.from('hacker').update({ video_url: u, video_path: null, video_name: null, video_size: null, updated_at: new Date().toISOString() }).eq('id', 1));
+      if (old) { try { await sb.storage.from('hacker').remove([old]); } catch (e) { console.error(e); } }
+      await loadHacker(); A.toast('Link saved');
+    } catch (e) { fail(e); }
+    L.hk.busy = false; paintHacker();
+  }
+  async function hkField(el) {
+    var x = hkItem(el.getAttribute('data-id')), k = el.getAttribute('data-hk'); if (!x) return;
+    x[k] = el.value; var u = {}; u[k] = nval(el.value);
+    hkStat('Saving…');
+    try { A.must(await sb.from('hacker_missions').update(u).eq('id', x.id)); hkStat('Saved'); } catch (e) { hkStat('Not saved'); fail(e); }
+  }
+  async function hkDone(id, on) {
+    var x = hkItem(id); if (!x) return; x.done = on;
+    try { A.must(await sb.from('hacker_missions').update({ done: on }).eq('id', x.id)); } catch (e) { x.done = !on; fail(e); }
+    paintHacker();
+  }
+  function hkSync() { document.querySelectorAll('.hacker textarea[data-hk]').forEach(function (el) { var x = hkItem(el.getAttribute('data-id')); if (x) x[el.getAttribute('data-hk')] = el.value; }); }
+  async function hkAdd() {
+    if (L.hk.busy) return; L.hk.busy = true; hkSync();
+    try {
+      var r = A.must(await sb.from('hacker_missions').insert({ position: L.hk.items.length + 1 }).select('id,position,title,description,done').single());
+      L.hk.items.push(r); paintHacker();
+      var t = document.querySelector('.hacker [data-id="' + r.id + '"][data-hk=title]'); if (t) t.focus();
+    } catch (e) { fail(e, 'Could not add: ' + (e && e.message ? e.message : e)); }
+    L.hk.busy = false;
+  }
+  async function hkMove(id, dir) {
+    var a = L.hk.items, x = hkItem(id); if (!x || L.hk.busy) return; hkSync();
+    var k = a.indexOf(x), j = k + dir; if (j < 0 || j >= a.length) return;
+    L.hk.busy = true; var t = a[k]; a[k] = a[j]; a[j] = t;
+    try {
+      await Promise.all(a.map(function (c, i) {
+        if (c.position === i + 1) return null;
+        return sb.from('hacker_missions').update({ position: i + 1 }).eq('id', c.id).then(function (r) { A.must(r); c.position = i + 1; });
+      }));
+    } catch (e) { fail(e); }
+    L.hk.busy = false; paintHacker();
+  }
+  async function hkDel(id) {
+    var x = hkItem(id); if (!x || L.hk.busy) return; hkSync();
+    if ((x.title || x.description) && !window.confirm('Delete this mission?')) return;
+    L.hk.busy = true;
+    try {
+      A.must(await sb.from('hacker_missions').delete().eq('id', x.id));
+      L.hk.items = L.hk.items.filter(function (y) { return y !== x; });
+      await Promise.all(L.hk.items.map(function (c, i) {
+        if (c.position === i + 1) return null;
+        return sb.from('hacker_missions').update({ position: i + 1 }).eq('id', c.id).then(function () { c.position = i + 1; });
+      }));
+    } catch (e) { fail(e); }
+    L.hk.busy = false; paintHacker();
+  }
+  app.addEventListener('change', function (ev) {
+    var t = ev.target; if (!t.matches) return;
+    if (t.matches('.hacker textarea[data-hk]')) hkField(t);
+    else if (t.id === 'hkfile') { var f = t.files && t.files[0]; t.value = ''; hkUpload(f); }
+    else if (t.matches('input[data-l=hkdone]')) hkDone(t.getAttribute('data-v'), t.checked);
+  });
+  app.addEventListener('input', function (ev) { if (ev.target.matches && ev.target.matches('.hacker textarea')) autosize(ev.target); });
+
   // ---------- routing ----------
-  var painters = { home: paintHome, give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules, chefs: paintChefs, chef: paintChef, plan: paintPlan, safety: paintSafety, emergency: paintEmergency };
+  var painters = { home: paintHome, give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules, chefs: paintChefs, chef: paintChef, plan: paintPlan, hacker: paintHacker, safety: paintSafety, emergency: paintEmergency };
   async function route(parts) {
     var p = parts[0] || 'home';
     closeCam(); clearTimeout(dateTimer); datePending = null;
@@ -1242,6 +1386,7 @@
     else if (p === 'chefs') { await loadChefs(true); }
     else if (p === 'chef') { await loadChefs(); await loadChef(parts[1]); }
     else if (p === 'plan') { await loadPlan(); }
+    else if (p === 'hacker') { await loadHacker(); }
     else if (p === 'safety' || p === 'emergency') { await loadPrivate(); }
     else { cur.name = 'give'; await loadGive(); }
     (painters[cur.name] || paintHome)();
@@ -1298,6 +1443,12 @@
     else if (act === 'pladd') plAdd(v);
     else if (act === 'plmv') plMove(v, Number(t.getAttribute('data-dir')));
     else if (act === 'pldel') plDel(v);
+    else if (act === 'hkup') { var hf = document.getElementById('hkfile'); if (hf) hf.click(); }
+    else if (act === 'hkrm') hkRemove();
+    else if (act === 'hklink') hkLink();
+    else if (act === 'hkadd') hkAdd();
+    else if (act === 'hkmv') hkMove(v, Number(t.getAttribute('data-dir')));
+    else if (act === 'hkdel') hkDel(v);
     else if (act === 'hpdf') homePdf();
     else if (act === 'hradd') homeAddRow();
     else if (act === 'hrdel') homeDelRow(v);
