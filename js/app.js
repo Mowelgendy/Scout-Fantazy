@@ -228,6 +228,7 @@
       (scr ? '<div class="uscr">' + scr + '</div>' : '') +
       (list ? '<div class="usec">&gt; Missions</div><ol class="uml">' + list + '</ol>' : (scr ? '' : '<p class="upr">&gt; no transmission yet.</p>')) +
       '</div></div>' + nav('unknown');
+    var up = app.querySelector('.unkpage'); if (up && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { up.classList.add('gl'); setTimeout(function () { up.classList.remove('gl'); }, 1000); }
   }
   async function renderEquipiers() {
     await loadCore();

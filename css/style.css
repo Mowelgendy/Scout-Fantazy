@@ -648,3 +648,15 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 .unkpage .um h3{margin:4px 0 2px;font-size:15px;color:#fff}
 .unkpage .um p{margin:0;font-size:13.5px;color:#cfe9da;white-space:pre-wrap}
 .unkpage .um.done{opacity:.6}.unkpage .um.done h3{text-decoration:line-through}
+
+/* glitch: plays for 1 second when the UNKNOWN page opens */
+.unkpage{position:relative;overflow:hidden}
+.unkpage.gl{animation:glshake 1s steps(1) 1}
+.unkpage.gl::before{content:"";position:absolute;inset:0;z-index:5;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(57,255,136,.18) 0 2px,transparent 2px 5px);animation:glflash 1s steps(1) 1;opacity:0}
+.unkpage.gl h1,.unkpage.gl .ubar b{animation:glsplit 1s steps(1) 1}
+.unkpage.gl .uscr,.unkpage.gl .uml{animation:glslice 1s steps(1) 1}
+@keyframes glshake{0%{transform:translate(0)}10%{transform:translate(-6px,2px)}20%{transform:translate(5px,-3px)}30%{transform:translate(-3px,0)}40%{transform:translate(4px,3px)}50%{transform:translate(0)}60%{transform:translate(-5px,-2px)}70%{transform:translate(3px,1px)}80%{transform:translate(-2px,0)}90%,100%{transform:translate(0)}}
+@keyframes glflash{0%{opacity:1;background-color:rgba(57,255,136,.25)}15%{opacity:0}30%{opacity:1}45%{opacity:0}60%{opacity:1;background-color:transparent}75%{opacity:0}100%{opacity:0}}
+@keyframes glsplit{0%{text-shadow:4px 0 #ff2d6f,-4px 0 #19e7ff}20%{text-shadow:-5px 0 #ff2d6f,5px 0 #19e7ff;transform:skewX(8deg)}40%{text-shadow:3px 0 #ff2d6f,-3px 0 #19e7ff;transform:none}60%{text-shadow:-4px 1px #ff2d6f,4px -1px #19e7ff;transform:skewX(-6deg)}80%{text-shadow:2px 0 #ff2d6f,-2px 0 #19e7ff;transform:none}100%{text-shadow:none;transform:none}}
+@keyframes glslice{0%{clip-path:inset(0 0 60% 0);transform:translateX(-8px)}20%{clip-path:inset(40% 0 20% 0);transform:translateX(8px)}40%{clip-path:inset(0);transform:none}60%{clip-path:inset(20% 0 50% 0);transform:translateX(-5px)}80%{clip-path:inset(0);transform:none}100%{clip-path:inset(0);transform:none}}
+.nav a.unk:active svg{transform:translateX(2px) skewX(-10deg);filter:drop-shadow(-3px 0 #ff2d6f) drop-shadow(3px 0 #19e7ff)}
