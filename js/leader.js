@@ -959,15 +959,7 @@
       partsPdf +
       (note ? '<div class="psec"><span class="plab">Notes</span><div class="pnote">' + esc(note) + '</div></div>' : '') +
       '<div class="pfoot">Légion Ardents Saint Marc · ' + esc(wd) + ' ' + esc(dm) + ' ' + yr + '</div></div>';
-    h = '<table class="pwrap"><thead><tr><td><div class="psp1"></div></td></tr></thead><tfoot><tr><td><div class="psp2"></div></td></tr></tfoot><tbody><tr><td class="pbody">' + h + '</td></tr></tbody></table>';
-    var old = document.getElementById('psheet'); if (old) old.remove();
-    var el = document.createElement('div'); el.id = 'psheet'; el.innerHTML = h; document.body.appendChild(el);
-    document.body.classList.add('printing');
-    var done = function () { document.body.classList.remove('printing'); var e = document.getElementById('psheet'); if (e) e.remove(); window.removeEventListener('afterprint', done); };
-    window.addEventListener('afterprint', done);
-    var img = el.querySelector('img');
-    var go = function () { setTimeout(function () { window.print(); }, 150); };
-    if (img && !img.complete) { img.onload = go; img.onerror = go; } else go();
+    exportSheet(h, 'Reunion-' + H.date + '.pdf');
   }
   function autosize(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
   async function homeSaveAll() {
@@ -1207,7 +1199,18 @@
       sec(3, 'Projects during the year', nodes('project', '#4C3FA8')) + sec(4, 'Plan de rétention', nodes('retention', '#0F766E')) +
       sec(5, 'Plan d\'augmentation', txt(M.augmentation)) + (RO() ? '' : sec(6, 'Plan de motivation des chefs', motivH)) +
       '<div class="pfoot">Légion Ardents Saint Marc · Year plan' + (M.name ? ' · ' + t(M.name) : '') + '</div></div>';
-    printSheet(h);
+    exportSheet(h, 'Year-plan.pdf');
+  }
+  async function exportSheet(h, filename) {
+    A.toast('Preparing your PDF…');
+    try {
+      await window.AFPDF.make(h, filename);
+      A.toast('PDF saved: ' + filename);
+    } catch (e) {
+      console.error(e);
+      A.toast('Could not make the PDF file, opening the print window instead');
+      printSheet(h);
+    }
   }
   function printSheet(h) {
     h = '<table class="pwrap"><thead><tr><td><div class="psp1"></div></td></tr></thead><tfoot><tr><td><div class="psp2"></div></td></tr></tfoot><tbody><tr><td class="pbody">' + h + '</td></tr></tbody></table>';
