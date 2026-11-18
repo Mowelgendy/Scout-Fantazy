@@ -12,7 +12,7 @@
   var PALETTE = [['#FF7900', '#1A1411'], ['#1A1411', '#FFFFFF'], ['#A63628', '#FFFFFF'], ['#F2C28C', '#1A1411']];
 
   var S = {
-    userId: null, leader: false, sub: false,
+    userId: null, leader: false, sub: false, unk: false,
     board: null,            // leaderboard rows
     profiles: {},           // equipier_profiles by id
     att: {},                // attendance_summary by equipier id
@@ -115,6 +115,7 @@
     people: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>',
     gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="18" r="2" fill="currentColor"/></svg>',
     chef: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+    skull: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c-4.4 0-8 3.2-8 7.5 0 2.4 1.1 4.1 2.8 5.2V19a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1v-3.3c1.7-1.1 2.8-2.8 2.8-5.2C20 6.2 16.4 3 12 3z"/><circle cx="9" cy="11" r="1.6"/><circle cx="15" cy="11" r="1.6"/><path d="M10.5 16v2M13.5 16v2"/></svg>',
     back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1411" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>'
   };
   function outBtn() {
@@ -131,6 +132,7 @@
     }
     return '<nav class="nav">' + a('#/ranking', 'ranking', ICON.cup, 'Ranking') +
       a('#/equipiers', 'equipiers', ICON.people, 'Equipiers') + a('#/chefs', 'chefs', ICON.chef, 'Chef') +
+      (S.unk ? '<a class="unk" href="#/unknown"' + (active === 'unknown' ? ' aria-current="page"' : '') + '>' + ICON.skull + 'UNKNOWN</a>' : '') +
       (S.leader ? a('#/leader', 'leader', ICON.gear, 'Leader') : '') + '</nav>';
   }
   function errorView(msg) {
@@ -206,6 +208,27 @@
     app.innerHTML = header('Chefs') + '<div class="bar"><span class="sub">Our chefs</span><span class="count">' + rows.length + '</span></div>' +
       '<div class="sheet" style="margin-top:12px"><div class="dirlist">' + (cards || '<p class="empty">No chefs to show yet.</p>') + '</div></div>' + nav('chefs');
   }
+  async function renderUnknown() {
+    var m = must(await sb.from('hacker').select('video_path,video_url,visible').eq('id', 1));
+    var M = (m && m[0]) || {};
+    if (!M.visible) { S.unk = false; return renderRanking(); }
+    var it = must(await sb.from('hacker_missions').select('id,position,title,description,done').order('position'));
+    var src = null;
+    if (M.video_path) { var u = await sb.storage.from('hacker').createSignedUrl(M.video_path, 21600); src = u && u.data ? u.data.signedUrl : null; }
+    var yt = M.video_url && String(M.video_url).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/);
+    var scr = src ? '<video controls playsinline preload="metadata" src="' + esc(src) + '"></video>'
+      : yt ? '<iframe src="https://www.youtube.com/embed/' + yt[1] + '" title="Video" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>'
+      : M.video_url ? '<video controls playsinline preload="metadata" src="' + esc(M.video_url) + '"></video>' : '';
+    var list = (it || []).map(function (x, i) {
+      return '<li class="um' + (x.done ? ' done' : '') + '"><div class="un"><span>MISSION ' + String(i + 1).padStart(2, '0') + '</span>' + (x.done ? '<span class="ust">&#10003; DONE</span>' : '') + '</div>' +
+        (x.title ? '<h3>' + esc(x.title) + '</h3>' : '') + (x.description ? '<p>' + esc(x.description) + '</p>' : '') + '</li>';
+    }).join('');
+    app.innerHTML = '<div class="unkpage"><div class="ubar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c-4.4 0-8 3.2-8 7.5 0 2.4 1.1 4.1 2.8 5.2V19a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1v-3.3c1.7-1.1 2.8-2.8 2.8-5.2C20 6.2 16.4 3 12 3z"/><circle cx="9" cy="11" r="1.6"/><circle cx="15" cy="11" r="1.6"/></svg><b>UNKNOWN</b>' + outBtn().replace('class="out"', 'class="out uout"') + '</div>' +
+      '<div class="uin"><div><div class="upr">&gt; incoming transmission...</div><h1>UNKNOWN<i></i></h1></div>' +
+      (scr ? '<div class="uscr">' + scr + '</div>' : '') +
+      (list ? '<div class="usec">&gt; Missions</div><ol class="uml">' + list + '</ol>' : (scr ? '' : '<p class="upr">&gt; no transmission yet.</p>')) +
+      '</div></div>' + nav('unknown');
+  }
   async function renderEquipiers() {
     await loadCore();
     var list = S.board.filter(function (b) { return S.grade === 'all' || b.grade === S.grade; })
@@ -268,12 +291,14 @@
         S.sub = false;
         if (!S.leader) { var r2 = await sb.rpc('is_subleader'); S.sub = r2.data === true; }
       }
+      if (!S.sub) { try { var hv = await sb.from('hacker').select('visible').eq('id', 1); S.unk = !!(hv.data && hv.data[0] && hv.data[0].visible === true); } catch (e) { S.unk = false; } }
       var h = location.hash.replace(/^#\/?/, '').split('/');
       if (S.sub) {   // sub-leaders only ever see the leader pages they were given
         if (h[0] !== 'leader') { location.hash = '#/leader'; return; }
         await window.AF.leader.route(h.slice(1)); window.scrollTo(0, 0); return;
       }
-      if (h[0] === 'equipiers') await renderEquipiers();
+      if (h[0] === 'unknown' && S.unk) await renderUnknown();
+      else if (h[0] === 'equipiers') await renderEquipiers();
       else if (h[0] === 'chefs') await renderChefs();
       else if (h[0] === 'equipier' && h[1]) await renderProfile(h[1]);
       else if (h[0] === 'leader' && S.leader && window.AF.leader) await window.AF.leader.route(h.slice(1));
@@ -297,7 +322,7 @@
     else if (act === 'logout') {
       try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { console.error(e); }
       try { Object.keys(localStorage).filter(function (k) { return /^sb-.*-auth-token/.test(k); }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
-      S.userId = null; S.board = null; S.leader = false; S.sub = false; S.profiles = {}; S.att = {}; S.rounds = {}; S.photoUrls = {};
+      S.userId = null; S.board = null; S.leader = false; S.sub = false; S.unk = false; S.profiles = {}; S.att = {}; S.rounds = {}; S.photoUrls = {};
       try { if (window.AF.leader) window.AF.leader.reset(); } catch (e) {}
       location.hash = '#/ranking'; route();
     }

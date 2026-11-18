@@ -1229,7 +1229,7 @@
   // ---------- The Hacker - Habillage (leaders only) ----------
   var HK_MAX = 50 * 1024 * 1024;
   async function loadHacker() {
-    var m = A.must(await sb.from('hacker').select('video_path,video_name,video_size,video_url').eq('id', 1));
+    var m = A.must(await sb.from('hacker').select('video_path,video_name,video_size,video_url,visible').eq('id', 1));
     var it = A.must(await sb.from('hacker_missions').select('id,position,title,description,done').order('position'));
     L.hk = { meta: (m && m[0]) || {}, items: it || [], src: null, busy: false };
     if (L.hk.meta.video_path) {
@@ -1264,7 +1264,8 @@
         '<button type="button" data-l="hkmv" data-v="' + x.id + '" data-dir="1" aria-label="Move down"' + (i === n - 1 ? ' disabled' : '') + '>▼</button>' +
         '<button type="button" class="x" data-l="hkdel" data-v="' + x.id + '" aria-label="Delete mission">✕</button></div></li>';
     }).join('');
-    var inner = '<div class="hacker"><div class="hk-hero"><div class="pr">root@ardents:~$ ./habillage --year</div><h2>The Hacker<span> - Habillage</span><i class="cur"></i></h2><p>Our habillage this year. The video, then the missions the Hacker wants us to do.</p></div>' +
+    var inner = '<div class="hacker"><div class="hk-hero"><div class="pr">root@ardents:~$ ./habillage --year</div><h2>The Hacker<span> - Habillage</span><i class="cur"></i></h2><p>Our habillage this year. The video, then the missions the Hacker wants us to do.</p>' +
+      '<label class="hk-vis"><input type="checkbox" data-l="hkvis"' + (M.visible ? ' checked' : '') + '><span class="sw"></span><span><b>' + (M.visible ? 'Visible to equipiers' : 'Hidden from equipiers') + '</b><small>The UNKNOWN button in their bottom bar</small></span></label></div>' +
       '<div class="hk-grid"><section class="hk-panel"><div class="hk-ph"><h3>&gt; Hacker video</h3><small id="hkstat">' + (has ? 'ready' : 'no video yet') + '</small></div>' +
       '<div class="hk-screen">' + hkScreen() + '</div><div class="hk-info">' + info + '</div>' +
       '<div class="hk-btns"><input type="file" id="hkfile" accept="video/*" hidden><button type="button" class="hk-btn" data-l="hkup">' + (has ? 'Replace video' : 'Upload video') + '</button>' +
@@ -1326,6 +1327,11 @@
     try { A.must(await sb.from('hacker_missions').update({ done: on }).eq('id', x.id)); } catch (e) { x.done = !on; fail(e); }
     paintHacker();
   }
+  async function hkVis(on) {
+    try { A.must(await sb.from('hacker').update({ visible: on, updated_at: new Date().toISOString() }).eq('id', 1)); L.hk.meta.visible = on; A.toast(on ? 'Visible to equipiers' : 'Hidden from equipiers'); }
+    catch (e) { fail(e, 'Could not change it. Did you run script 23?'); }
+    paintHacker();
+  }
   function hkSync() { document.querySelectorAll('.hacker textarea[data-hk]').forEach(function (el) { var x = hkItem(el.getAttribute('data-id')); if (x) x[el.getAttribute('data-hk')] = el.value; }); }
   async function hkAdd() {
     if (L.hk.busy) return; L.hk.busy = true; hkSync();
@@ -1367,6 +1373,7 @@
     if (t.matches('.hacker textarea[data-hk]')) hkField(t);
     else if (t.id === 'hkfile') { var f = t.files && t.files[0]; t.value = ''; hkUpload(f); }
     else if (t.matches('input[data-l=hkdone]')) hkDone(t.getAttribute('data-v'), t.checked);
+    else if (t.matches('input[data-l=hkvis]')) hkVis(t.checked);
   });
   app.addEventListener('input', function (ev) { if (ev.target.matches && ev.target.matches('.hacker textarea')) autosize(ev.target); });
 
