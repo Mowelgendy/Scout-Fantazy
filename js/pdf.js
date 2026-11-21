@@ -105,6 +105,17 @@
         f.appendChild(a); f.appendChild(b); p.appendChild(f);
       });
       await frame();
+      // Phones fetch the Arabic font only when Arabic text first appears, so it may not be ready when the
+      // pages are photographed. Load every weight on purpose, wait, then do one throw-away shot to warm it up.
+      if (/[\u0600-\u06FF]/.test(stage.textContent) && document.fonts && document.fonts.load) {
+        try {
+          await Promise.all(['400', '600', '700'].map(function (w) { return document.fonts.load(w + ' 16px "Noto Sans Arabic"', 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي'); }));
+          await document.fonts.ready;
+        } catch (e) { /* ignore */ }
+        await frame();
+        try { await window.html2canvas(pages[0], { scale: 0.25, backgroundColor: '#ffffff', useCORS: true, logging: false, width: PW, height: PH, windowWidth: PW }); } catch (e) { /* ignore */ }
+        await frame();
+      }
       var pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
       for (var i = 0; i < pages.length; i++) {
         var canvas = await window.html2canvas(pages[i], { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, width: PW, height: PH, windowWidth: PW });
