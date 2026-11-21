@@ -75,6 +75,23 @@
     var m = manualRules();
     if (!m.some(function (r) { return r.id === L.ruleId; })) L.ruleId = m[0] ? m[0].id : null;
   }
+  function normQ(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); }
+  function gMatch(p) { var q = normQ(L.gq); return !q || normQ(p.name).indexOf(q) >= 0 || normQ(p.grade).indexOf(q) >= 0; }
+  function giveVisible() { return activePeople().filter(gMatch); }
+  function selAllLabel() { var v = giveVisible(); return v.length && v.every(function (p) { return L.sel[p.id]; }) ? 'Clear' : (L.gq ? 'Select shown' : 'Select all'); }
+  function giveRows() {
+    var v = giveVisible();
+    return v.map(function (p) {
+      var on = !!L.sel[p.id];
+      return '<button class="prow" data-l="tog" data-v="' + p.id + '" aria-pressed="' + on + '">' + av(p, 40, 16) +
+        '<span class="nm"><b>' + esc(p.name) + '</b><span>' + esc(p.grade) + '</span></span><span class="cb">' + (on ? '✓' : '') + '</span></button>';
+    }).join('') || '<p class="empty" style="padding:8px 0">No equipier matches "' + esc(L.gq) + '".</p>';
+  }
+  function giveFilterNow() {
+    var g = document.getElementById('glist'); if (g) g.innerHTML = giveRows();
+    var b = document.getElementById('selallbtn'); if (b) b.textContent = selAllLabel();
+    var x = document.querySelector('.gsx'); if (x) x.hidden = !L.gq;
+  }
   function paintGive() {
     var rules = manualRules(), rule = rules.find(function (r) { return r.id === L.ruleId; });
     var people = activePeople();
@@ -83,11 +100,7 @@
     var chips = rules.map(function (r) {
       return '<button class="rchip' + (r.points < 0 ? ' neg' : '') + '" data-l="rule" data-v="' + r.id + '" aria-pressed="' + (r.id === L.ruleId) + '"><span>' + esc(r.name) + '</span><i>' + fmt(r.points) + '</i></button>';
     }).join('') || '<p class="empty" style="padding:8px 0">No active rules. Add one in Rules.</p>';
-    var rows = people.map(function (p) {
-      var on = !!L.sel[p.id];
-      return '<button class="prow" data-l="tog" data-v="' + p.id + '" aria-pressed="' + on + '">' + av(p, 40, 16) +
-        '<span class="nm"><b>' + esc(p.name) + '</b><span>' + esc(p.grade) + '</span></span><span class="cb">' + (on ? '✓' : '') + '</span></button>';
-    }).join('');
+    var rows = giveRows();
     var cta = !rule ? 'No rule selected' : !n ? 'Select at least one equipier' : 'Give ' + fmt(rule.points) + ' to ' + plural(n, 'equipier', 'equipiers');
     var names = ids.slice(0, 4).map(function (id) { return personById(id).name; }).join(', ') + (n > 4 ? ' and ' + (n - 4) + ' more' : '');
     var recent = L.recent.map(function (x) {
@@ -101,8 +114,9 @@
       '<label class="datepill"><span class="sr">Round date</span><input type="date" data-l-input="givedate" value="' + L.giveDate + '"></label></div>' +
       '<div class="rchips">' + chips + '</div></section>' +
       '<section class="lsec"><div class="lrow"><h2 class="lh2">2. Equipiers</h2><span class="mut sm">' + n + ' selected</span>' +
-      '<button class="linkbtn sm" data-l="selall" style="padding:0">' + (n === people.length ? 'Clear' : 'Select all') + '</button></div>' +
-      '<div class="pgrid2">' + rows + '</div></section></div>' +
+      '<button class="linkbtn sm" data-l="selall" id="selallbtn" style="padding:0">' + selAllLabel() + '</button></div>' +
+      '<div class="gsearch"><input type="search" id="gsearch" data-l-input="gsearch" value="' + esc(L.gq || '') + '" placeholder="Search equipiers by name" autocomplete="off" aria-label="Search equipiers"><button type="button" class="gsx" data-l="gsclear" aria-label="Clear search"' + (L.gq ? '' : ' hidden') + '>✕</button></div>' +
+      '<div class="pgrid2" id="glist">' + rows + '</div></section></div>' +
       '<div class="lbar"><div class="sumhead"><span class="lh2">Ready to give</span>' +
       (rule ? '<div class="big"><span class="display">' + fmt(rule.points) + '</span><b>' + esc(rule.name) + '</b></div>' : '') +
       (n ? '<span class="mut sm">to ' + esc(names) + '</span>' : '') + '</div>' +
@@ -1409,8 +1423,10 @@
     if (RO() && ['chtab', 'hpdf', 'plpdf'].indexOf(act) < 0) return;   // sub-leader: read-only
     if (act === 'rule') { L.ruleId = Number(v); paintGive(); }
     else if (act === 'tog') { var k = Number(v); if (L.sel[k]) delete L.sel[k]; else L.sel[k] = true; paintGive(); }
+    else if (act === 'gsclear') { L.gq = ''; var gi = document.getElementById('gsearch'); if (gi) { gi.value = ''; gi.focus(); } giveFilterNow(); }
     else if (act === 'selall') {
-      var all = activePeople(); if (Object.keys(L.sel).length === all.length) L.sel = {}; else { L.sel = {}; all.forEach(function (p) { L.sel[p.id] = true; }); }
+      var all = giveVisible(), allOn = all.length && all.every(function (p) { return L.sel[p.id]; });
+      all.forEach(function (p) { if (allOn) delete L.sel[p.id]; else L.sel[p.id] = true; });
       paintGive();
     }
     else if (act === 'give') doGive();
@@ -1473,7 +1489,8 @@
     if (ev.target.matches && ev.target.matches('.ttable textarea')) autosize(ev.target);
     var t = ev.target, k = t.getAttribute && t.getAttribute('data-l-input'); if (!k) return;
     var id = Number(t.getAttribute('data-id'));
-    if (k === 'q') { L.q = t.value; var el = document.getElementById('elist'); if (el) el.innerHTML = elistHtml(); }
+    if (k === 'gsearch') { L.gq = t.value; giveFilterNow(); }
+    else if (k === 'q') { L.q = t.value; var el = document.getElementById('elist'); if (el) el.innerHTML = elistHtml(); }
     else if (k === 'min') arow(id).min = t.value;
     else if (k === 'why') arow(id).why = t.value;
     else if (k === 'ex') arow(id).ex = t.value;

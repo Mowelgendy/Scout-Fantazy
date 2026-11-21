@@ -660,3 +660,8 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 @keyframes glsplit{0%{text-shadow:4px 0 #ff2d6f,-4px 0 #19e7ff}20%{text-shadow:-5px 0 #ff2d6f,5px 0 #19e7ff;transform:skewX(8deg)}40%{text-shadow:3px 0 #ff2d6f,-3px 0 #19e7ff;transform:none}60%{text-shadow:-4px 1px #ff2d6f,4px -1px #19e7ff;transform:skewX(-6deg)}80%{text-shadow:2px 0 #ff2d6f,-2px 0 #19e7ff;transform:none}100%{text-shadow:none;transform:none}}
 @keyframes glslice{0%{clip-path:inset(0 0 60% 0);transform:translateX(-8px)}20%{clip-path:inset(40% 0 20% 0);transform:translateX(8px)}40%{clip-path:inset(0);transform:none}60%{clip-path:inset(20% 0 50% 0);transform:translateX(-5px)}80%{clip-path:inset(0);transform:none}100%{clip-path:inset(0);transform:none}}
 .nav a.unk:active svg{transform:translateX(2px) skewX(-10deg);filter:drop-shadow(-3px 0 #ff2d6f) drop-shadow(3px 0 #19e7ff)}
+
+.gsearch{position:relative;margin:0 0 10px}
+.gsearch input{width:100%;height:46px;border-radius:12px;border:1.5px solid var(--line);background:#fff;padding:0 42px 0 14px;font:inherit;font-size:15px;color:var(--ink)}
+.gsearch input:focus{outline:2px solid var(--orange);border-color:var(--orange)}
+.gsearch .gsx{position:absolute;right:4px;top:3px;width:40px;height:40px;border:0;background:transparent;color:var(--muted);font-size:15px;cursor:pointer}
