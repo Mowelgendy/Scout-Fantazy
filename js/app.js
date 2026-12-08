@@ -12,7 +12,7 @@
   var PALETTE = [['#FF7900', '#1A1411'], ['#1A1411', '#FFFFFF'], ['#A63628', '#FFFFFF'], ['#F2C28C', '#1A1411']];
 
   var S = {
-    userId: null, leader: false, sub: false, unk: false,
+    userId: null, leader: false, sub: false, unk: false, hide: false,
     board: null,            // leaderboard rows
     profiles: {},           // equipier_profiles by id
     att: {},                // attendance_summary by equipier id
@@ -164,6 +164,7 @@
     if (isRound) await loadRound(S.date);
     var items = rankList(isRound ? roundItems(S.date) : overallItems());
     var top = items.slice(0, 3), rest = items.slice(3);
+    if (S.hide) { rest = items.slice(); top = []; }   // prize week: no podium for equipiers
     // Equipiers only see the podium; everyone else is listed A to Z with no rank or points.
     if (!S.leader) rest = rest.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
     var order = [1, 0, 2].filter(function (i) { return top[i]; });
@@ -190,7 +191,7 @@
       '<div class="chips"><button class="chip" data-act="mode" data-v="round" aria-pressed="' + isRound + '">Round of the day</button>' +
       '<button class="chip" data-act="mode" data-v="overall" aria-pressed="' + !isRound + '">Overall</button></div>' +
       '<div class="bar">' + dateBar + '<span class="count">' + items.length + ' equipiers</span></div>' +
-      '<div class="cols">' + (items.length ? '<div class="podium">' + podium + '</div>' : '') +
+      '<div class="cols">' + (S.hide ? '<div class="prizebox"><b>PRIZE WEEK</b><span>The podium and the points are hidden until the results.</span></div>' : (items.length ? '<div class="podium">' + podium + '</div>' : '')) +
       '<div class="sheet">' + (rows || (items.length ? '' : '<p class="empty">No equipiers yet.</p>')) + '</div></div>' + nav('ranking');
   }
 
@@ -268,7 +269,7 @@
       '<div class="pgrid"><div class="pcol">' +
       '<div class="pmain">' + avatar(b, 104, 40, true).replace('class="av big"', 'class="av big" aria-hidden="true"') +
       '<h1>' + esc(b.name) + '</h1><span class="meta">' + esc(b.grade) + (p.age != null ? ' · ' + p.age + ' years old' : '') + '</span></div>' +
-      '<div class="stats"><div class="stat"><span>Overall</span><b>' + b.total + ' pts</b>' + (S.leader ? '<i>Rank ' + overall.rank + ' of ' + S.board.length + '</i>' : '') + '</div>' + roundHtml + '</div>' +
+      (S.hide ? '' : '<div class="stats"><div class="stat"><span>Overall</span><b>' + b.total + ' pts</b>' + (S.leader ? '<i>Rank ' + overall.rank + ' of ' + S.board.length + '</i>' : '') + '</div>' + roundHtml + '</div>') +
       '</div><div class="pcol">' +
       '<div class="card"><h2>Attendance</h2><div class="att">' +
       '<div><b>' + a.present + '</b><span>Present</span></div><div><b>' + a.late + '</b><span>Late</span></div>' +
@@ -292,6 +293,7 @@
         S.sub = false;
         if (!S.leader) { var r2 = await sb.rpc('is_subleader'); S.sub = r2.data === true; }
       }
+      if (!S.sub) { try { var ps = await sb.from('app_settings').select('hide_podium').eq('id', 1); S.hide = !S.leader && !!(ps.data && ps.data[0] && ps.data[0].hide_podium === true); } catch (e) { S.hide = false; } }
       if (!S.sub) { try { var hv = await sb.from('hacker').select('visible').eq('id', 1); S.unk = !!(hv.data && hv.data[0] && hv.data[0].visible === true); } catch (e) { S.unk = false; } }
       var h = location.hash.replace(/^#\/?/, '').split('/');
       if (S.sub) {   // sub-leaders only ever see the leader pages they were given
@@ -323,7 +325,7 @@
     else if (act === 'logout') {
       try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { console.error(e); }
       try { Object.keys(localStorage).filter(function (k) { return /^sb-.*-auth-token/.test(k); }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
-      S.userId = null; S.board = null; S.leader = false; S.sub = false; S.unk = false; S.profiles = {}; S.att = {}; S.rounds = {}; S.photoUrls = {};
+      S.userId = null; S.board = null; S.leader = false; S.sub = false; S.unk = false; S.hide = false; S.profiles = {}; S.att = {}; S.rounds = {}; S.photoUrls = {};
       try { if (window.AF.leader) window.AF.leader.reset(); } catch (e) {}
       location.hash = '#/ranking'; route();
     }

@@ -68,12 +68,18 @@
 
   // ---------- GIVE POINTS ----------
   async function loadGive() {
+    try { var ps = await sb.from('app_settings').select('hide_podium').eq('id', 1); L.prize = !!(ps.data && ps.data[0] && ps.data[0].hide_podium); } catch (e) { L.prize = false; }
     var rows = A.must(await sb.from('awards')
       .select('id,points,attendance_id,created_at,equipiers(name),rules(name)')
       .eq('awarded_on', L.giveDate).order('created_at', { ascending: false }).limit(40));
     L.recent = rows;
     var m = manualRules();
     if (!m.some(function (r) { return r.id === L.ruleId; })) L.ruleId = m[0] ? m[0].id : null;
+  }
+  async function togglePrize(on) {
+    try { A.must(await sb.from('app_settings').upsert({ id: 1, hide_podium: on, updated_at: new Date().toISOString() }, { onConflict: 'id' })); L.prize = on; A.toast(on ? 'Prize week ON: equipiers see no podium and no points' : 'Prize week OFF: everything is visible again'); }
+    catch (e) { fail(e, 'Could not change it. Did you run script 24?'); }
+    paintGive();
   }
   function normQ(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); }
   function gMatch(p) { var q = normQ(L.gq); return !q || normQ(p.name).indexOf(q) >= 0 || normQ(p.grade).indexOf(q) >= 0; }
@@ -109,7 +115,8 @@
         (x.attendance_id ? '' : '<button class="undo" data-l="undo" data-v="' + x.id + '" aria-label="Undo this award">Undo</button>') + '</div>';
     }).join('') || '<p class="empty" style="padding:8px 0">Nothing given on this date yet.</p>';
     var isToday = L.giveDate === A.todayIso();
-    var inner = '<div class="lgive"><div class="lleft">' +
+    var inner = '<label class="prizecard"><input type="checkbox" data-l="prize"' + (L.prize ? ' checked' : '') + '><span class="psw"></span><span class="ptx"><b>Prize week mode: ' + (L.prize ? 'ON' : 'OFF') + '</b><small>' + (L.prize ? 'Equipiers cannot see the top 3 or any points.' : 'Turn on to hide the top 3 and the points from equipiers.') + '</small></span></label>' +
+      '<div class="lgive"><div class="lleft">' +
       '<section class="lsec"><div class="lrow"><h2 class="lh2">1. Rule</h2>' +
       '<label class="datepill"><span class="sr">Round date</span><input type="date" data-l-input="givedate" value="' + L.giveDate + '"></label></div>' +
       '<div class="rchips">' + chips + '</div></section>' +
@@ -1423,6 +1430,7 @@
     if (RO() && ['chtab', 'hpdf', 'plpdf'].indexOf(act) < 0) return;   // sub-leader: read-only
     if (act === 'rule') { L.ruleId = Number(v); paintGive(); }
     else if (act === 'tog') { var k = Number(v); if (L.sel[k]) delete L.sel[k]; else L.sel[k] = true; paintGive(); }
+    else if (act === 'prize') { togglePrize(t.checked); }
     else if (act === 'gsclear') { L.gq = ''; var gi = document.getElementById('gsearch'); if (gi) { gi.value = ''; gi.focus(); } giveFilterNow(); }
     else if (act === 'selall') {
       var all = giveVisible(), allOn = all.length && all.every(function (p) { return L.sel[p.id]; });

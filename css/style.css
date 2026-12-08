@@ -665,3 +665,15 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 .gsearch input{width:100%;height:46px;border-radius:12px;border:1.5px solid var(--line);background:#fff;padding:0 42px 0 14px;font:inherit;font-size:15px;color:var(--ink)}
 .gsearch input:focus{outline:2px solid var(--orange);border-color:var(--orange)}
 .gsearch .gsx{position:absolute;right:4px;top:3px;width:40px;height:40px;border:0;background:transparent;color:var(--muted);font-size:15px;cursor:pointer}
+
+.prizebox{border-radius:18px;background:var(--ink);color:#fff;padding:22px 18px;text-align:center;display:flex;flex-direction:column;gap:6px;border-bottom:6px solid var(--orange);margin-bottom:6px}
+.prizebox b{font-family:var(--display);font-size:30px;letter-spacing:.06em;color:var(--orange)}
+.prizebox span{font-size:14px;color:#e6d8c9}
+.prizecard{display:flex;align-items:center;gap:12px;position:relative;cursor:pointer;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px}
+.prizecard input{position:absolute;opacity:0;width:46px;height:26px;margin:0;cursor:pointer}
+.prizecard .psw{flex:none;width:46px;height:26px;border-radius:999px;border:2px solid var(--ink);position:relative}
+.prizecard .psw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--ink);transition:transform .15s}
+.prizecard input:checked+.psw{background:var(--orange)}
+.prizecard input:checked+.psw::after{transform:translateX(20px)}
+.prizecard input:focus-visible+.psw{outline:2px solid var(--orange);outline-offset:2px}
+.prizecard .ptx b{display:block;font-size:15px}.prizecard .ptx small{font-size:12.5px;color:var(--muted)}
