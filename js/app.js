@@ -166,7 +166,7 @@
 
   async function renderRanking() {
     await loadCore();
-    var isRound = S.mode === 'round';
+    var isRound = S.leader && S.mode === 'round';   // equipiers only see the overall ranking
     if (isRound) await loadRound(S.date);
     var items = rankList(isRound ? roundItems(S.date) : overallItems());
     var top = items.slice(0, 3), rest = items.slice(3);
@@ -194,8 +194,8 @@
       } else dateBar = '<span class="sub">No rounds yet</span>';
     } else dateBar = '<span class="sub">' + (S.roundNo > 1 ? 'All points of round ' + S.roundNo : 'All points since the start') + '</span>';
     app.innerHTML = header('Scout points league' + (S.roundNo > 1 ? ' · Round ' + S.roundNo : '')) +
-      '<div class="chips"><button class="chip" data-act="mode" data-v="round" aria-pressed="' + isRound + '">Round of the day</button>' +
-      '<button class="chip" data-act="mode" data-v="overall" aria-pressed="' + !isRound + '">Overall</button></div>' +
+      (S.leader ? '<div class="chips"><button class="chip" data-act="mode" data-v="round" aria-pressed="' + isRound + '">Round of the day</button>' +
+      '<button class="chip" data-act="mode" data-v="overall" aria-pressed="' + !isRound + '">Overall</button></div>' : '') +
       '<div class="bar">' + dateBar + '<span class="count">' + items.length + ' equipiers</span></div>' +
       '<div class="cols">' + (S.hide ? '<div class="prizebox"><b>PRIZE WEEK</b><span>The podium and the points are hidden until the results.</span></div>' : (items.length ? '<div class="podium">' + podium + '</div>' : '')) +
       '<div class="sheet">' + (rows || (items.length ? '' : '<p class="empty">No equipiers yet.</p>')) + '</div></div>' + nav('ranking');
@@ -260,10 +260,18 @@
     if (!p || !b) { app.innerHTML = header('Profile') + '<p class="empty">Equipier not found.</p>' + nav('equipiers'); return; }
     var overall = rankList(overallItems()).find(function (x) { return x.id === b.id; });
     var roundHtml = '';
-    if (S.dates[0]) {
+    if (S.leader && S.dates[0]) {
       await loadRound(S.dates[0]);
       var r = rankList(roundItems(S.dates[0])).find(function (x) { return x.id === b.id; });
       roundHtml = '<div class="stat"><span>Latest round</span><b>' + r.pts + ' pts</b>' + (S.leader ? '<i>Rank ' + r.rank + ' of ' + S.board.length + '</i>' : '') + '</div>';
+    }
+    var logHtml = '';
+    if (!S.hide) {
+      var lg = [];
+      try { var lr = await sb.from('equipier_points_log').select('id,awarded_on,points,reason,created_at').eq('equipier_id', b.id).order('created_at', { ascending: false }).limit(60); lg = (lr && lr.data) || []; } catch (e) { lg = []; }
+      logHtml = '<div class="card"><h2>Points history</h2>' + (lg.length ? '<div class="plog">' + lg.map(function (x) {
+        return '<div class="pl"><span class="pld">' + esc(fmtShort(x.awarded_on)) + '</span><span class="plr">' + esc(x.reason) + '</span><b class="plp' + (x.points < 0 ? ' neg' : '') + '">' + (x.points > 0 ? '+' : x.points < 0 ? '−' : '') + Math.abs(x.points) + '</b></div>';
+      }).join('') + '</div>' : '<p class="empty" style="padding:8px 0">No points yet.</p>') + '</div>';
     }
     var a = S.att[b.id] || { present: 0, late: 0, absent_excused: 0, absent_unexcused: 0 };
     var kv = [];
@@ -277,7 +285,7 @@
       '<h1>' + esc(b.name) + '</h1><span class="meta">' + esc(b.grade) + (p.age != null ? ' · ' + p.age + ' years old' : '') + '</span></div>' +
       (S.hide ? '' : '<div class="stats"><div class="stat"><span>Overall</span><b>' + b.total + ' pts</b>' + (S.leader ? '<i>Rank ' + overall.rank + ' of ' + S.board.length + '</i>' : '') + '</div>' + roundHtml + '</div>') +
       '</div><div class="pcol">' +
-      '<div class="card"><h2>Attendance</h2><div class="att">' +
+      logHtml + '<div class="card"><h2>Attendance</h2><div class="att">' +
       '<div><b>' + a.present + '</b><span>Present</span></div><div><b>' + a.late + '</b><span>Late</span></div>' +
       '<div><b>' + a.absent_excused + '</b><span>Excused</span></div><div><b>' + a.absent_unexcused + '</b><span>Absent</span></div></div></div>' +
       (kv.length || p.bio ? '<div class="card kv" style="padding:4px 16px">' +

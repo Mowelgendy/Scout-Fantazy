@@ -687,3 +687,10 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 .rdt th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-bottom:2px solid var(--ink);padding:6px 6px}
 .rdt td{padding:7px 6px;border-bottom:1px solid var(--line)}
 .rdt .rk,.rdt .pt{font-weight:700;width:54px}
+
+.plog{display:flex;flex-direction:column}
+.pl{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line2)}
+.pl:last-child{border-bottom:0}
+.pld{font-size:12px;color:var(--muted);min-width:64px}
+.plr{font-size:14.5px;font-weight:500}
+.plp{font-size:15px;color:#1E7A3C}.plp.neg{color:var(--red)}
