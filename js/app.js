@@ -12,7 +12,7 @@
   var PALETTE = [['#FF7900', '#1A1411'], ['#1A1411', '#FFFFFF'], ['#A63628', '#FFFFFF'], ['#F2C28C', '#1A1411']];
 
   var S = {
-    userId: null, leader: false, sub: false, unk: false, hide: false,
+    userId: null, leader: false, sub: false, unk: false, hide: false, roundNo: 1,
     board: null,            // leaderboard rows
     profiles: {},           // equipier_profiles by id
     att: {},                // attendance_summary by equipier id
@@ -85,9 +85,15 @@
       sb.from('leaderboard').select('id,name,photo_path,grade,total'),
       sb.from('equipier_profiles').select('id,name,photo_path,birth_date,age,school,grade,phone,bio'),
       sb.from('attendance_summary').select('equipier_id,present,late,absent_excused,absent_unexcused'),
-      sb.from('round_dates').select('awarded_on').order('awarded_on', { ascending: false })
+      sb.from('round_dates').select('awarded_on').order('awarded_on', { ascending: false }),
+      sb.from('round_offsets').select('equipier_id,pts'),
+      sb.from('game_rounds').select('id')
     ]);
     S.board = must(r[0]);
+    // Finished rounds are saved separately: the board shows only the points of the running round.
+    var off = {}; ((r[4] && r[4].data) || []).forEach(function (o) { off[o.equipier_id] = o.pts; });
+    S.board.forEach(function (b) { b.total = b.total - (off[b.id] || 0); });
+    S.roundNo = ((r[5] && r[5].data) || []).length + 1;
     must(r[1]).forEach(function (p) { S.profiles[p.id] = p; });
     must(r[2]).forEach(function (a) { S.att[a.equipier_id] = a; });
     S.dates = must(r[3]).map(function (d) { return d.awarded_on; });
@@ -186,8 +192,8 @@
             return '<option value="' + d + '"' + (d === S.date ? ' selected' : '') + '>' + (d === todayIso() ? 'Today · ' : '') + esc(fmtShort(d)) + '</option>';
           }).join('') + '</select></label>';
       } else dateBar = '<span class="sub">No rounds yet</span>';
-    } else dateBar = '<span class="sub">All points since the start</span>';
-    app.innerHTML = header('Scout points league') +
+    } else dateBar = '<span class="sub">' + (S.roundNo > 1 ? 'All points of round ' + S.roundNo : 'All points since the start') + '</span>';
+    app.innerHTML = header('Scout points league' + (S.roundNo > 1 ? ' · Round ' + S.roundNo : '')) +
       '<div class="chips"><button class="chip" data-act="mode" data-v="round" aria-pressed="' + isRound + '">Round of the day</button>' +
       '<button class="chip" data-act="mode" data-v="overall" aria-pressed="' + !isRound + '">Overall</button></div>' +
       '<div class="bar">' + dateBar + '<span class="count">' + items.length + ' equipiers</span></div>' +

@@ -43,7 +43,7 @@
       A.outBtn().replace('class="out"', 'class="out onlym"') + '</div>' +
       (RO() ? '<nav class="ltabs">' + tab('#/leader', 'home', 'Home') + tab('#/leader/chefs', 'chefs', 'Chefs') + tab('#/leader/plan', 'plan', 'Year plan') + '</nav>' : '') +
       (RO() ? '' : '<nav class="ltabs">' + tab('#/leader', 'home', 'Home') + tab('#/leader/equipiers', 'equipiers', 'Equipiers') + tab('#/leader/attendance', 'attendance', 'Attendance') +
-      tab('#/leader/give', 'give', 'Give points') + tab('#/leader/rules', 'rules', 'Rules') +
+      tab('#/leader/give', 'give', 'Give points') + tab('#/leader/rules', 'rules', 'Rules') + tab('#/leader/rounds', 'rounds', 'Rounds') +
       '<a class="ltab lview" href="#/ranking">Ranking</a>' + tab('#/leader/chefs', 'chefs', 'Chefs') + tab('#/leader/plan', 'plan', 'Year plan') + tab('#/leader/hacker', 'hacker', 'The Hacker') + tab('#/leader/safety', 'safety', 'Data export') + '</nav>') +
       '<div class="lfoot"><img src="assets/hearts.svg" alt="À Coeurs Vaillants logo"><button class="signout" data-act="logout">Sign out</button></div>' +
       '</aside><main class="lmain"><h1 class="ltitle">' + esc(title) + '</h1><div class="lbody">' + inner + '</div></main></div>';
@@ -1398,8 +1398,51 @@
   });
   app.addEventListener('input', function (ev) { if (ev.target.matches && ev.target.matches('.hacker textarea')) autosize(ev.target); });
 
+  // ---------- Rounds: finish a round, keep its results (leaders only) ----------
+  async function loadRounds() {
+    var rs = A.must(await sb.from('game_rounds').select('id,name,closed_at').order('id', { ascending: false }));
+    var res = rs.length ? A.must(await sb.from('game_round_results').select('round_id,equipier_id,name,grade,points,rank').order('rank')) : [];
+    L.rd = { rounds: rs, results: res, ask: null, name: '' };
+  }
+  function paintRounds() {
+    var D = L.rd, n = D.rounds.length + 1;
+    var run = '<section class="lcard rdrun"><h2 class="lh2">Running now</h2><div class="rdnow">Round ' + n + '</div>' +
+      '<p class="mut sm" style="margin:6px 0 12px">Finishing the round saves every equipier\'s points and rank below. Round ' + (n + 1) + ' then starts from zero. No award is deleted.</p>' +
+      (D.ask === 'close'
+        ? '<label class="lbl" for="rdname">Name for round ' + n + ' (optional)</label><input id="rdname" class="sm" data-l-input="rdname" value="' + esc(D.name) + '" placeholder="Round ' + n + '">' +
+          '<div class="rdbtns"><button class="lcta" data-l="rdyes"' + (L.busy ? ' disabled' : '') + '>' + (L.busy ? 'Saving…' : 'Yes, finish round ' + n) + '</button><button class="sb" data-l="rdno">Cancel</button></div>'
+        : '<button class="lcta" data-l="rdask">Finish round ' + n + ' and start round ' + (n + 1) + '</button>') + '</section>';
+    var list = D.rounds.map(function (r, i) {
+      var rows = D.results.filter(function (x) { return x.round_id === r.id; });
+      var top = rows.filter(function (x) { return x.rank === 1; }).map(function (x) { return x.name; }).join(', ');
+      var body = rows.map(function (x) { return '<tr><td class="rk">' + x.rank + '</td><td>' + esc(x.name) + '<span class="mut sm"> ' + esc(x.grade || '') + '</span></td><td class="pt">' + x.points + '</td></tr>'; }).join('');
+      return '<details class="lcard rdc"' + (i === 0 ? ' open' : '') + '><summary><b>' + esc(r.name) + '</b><span class="mut sm">' + esc(A.fmtShort(String(r.closed_at).slice(0, 10))) + (top ? ' · 1st: ' + esc(top) : '') + '</span></summary>' +
+        '<table class="rdt"><thead><tr><th>#</th><th>Equipier</th><th>Points</th></tr></thead><tbody>' + (body || '<tr><td colspan="3">No results.</td></tr>') + '</tbody></table>' +
+        (i === 0 ? (D.ask === 'undo' ? '<div class="rdbtns"><button class="sb" data-l="rdundoyes">Yes, delete ' + esc(r.name) + ' and give its points back</button><button class="sb" data-l="rdno">Cancel</button></div>' : '<button class="linkbtn sm" data-l="rdundo" style="padding:0">Undo: delete this round</button>') : '') + '</details>';
+    }).join('') || '<p class="empty" style="padding:8px 0">No finished rounds yet.</p>';
+    put(shell('rounds', 'Rounds', '<div class="rdwrap">' + run + '<h2 class="lh2" style="margin-top:6px">Finished rounds</h2>' + list + '</div>'));
+  }
+  async function closeRound() {
+    if (L.busy) return; L.busy = true; var nm = L.rd.name; paintRounds();
+    try {
+      A.must(await sb.rpc('close_round', { p_name: nm || null }));
+      A.resetData(); A.toast('Round saved. A new round starts from zero.');
+      L.rd.ask = null; L.rd.name = ''; await loadRounds();
+    } catch (e) { fail(e, 'Could not finish the round. Did you run script 25? ' + (e && e.message ? e.message : '')); }
+    L.busy = false; paintRounds();
+  }
+  async function undoRound() {
+    if (L.busy || !L.rd.rounds.length) return; L.busy = true;
+    try {
+      A.must(await sb.from('game_rounds').delete().eq('id', L.rd.rounds[0].id));
+      A.resetData(); A.toast('Round deleted. Its points are back in the running round.');
+      L.rd.ask = null; await loadRounds();
+    } catch (e) { fail(e); }
+    L.busy = false; paintRounds();
+  }
+
   // ---------- routing ----------
-  var painters = { home: paintHome, give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules, chefs: paintChefs, chef: paintChef, plan: paintPlan, hacker: paintHacker, safety: paintSafety, emergency: paintEmergency };
+  var painters = { home: paintHome, give: paintGive, attendance: paintAtt, equipiers: paintEquipiers, equipier: paintEdit, rules: paintRules, chefs: paintChefs, chef: paintChef, plan: paintPlan, rounds: paintRounds, hacker: paintHacker, safety: paintSafety, emergency: paintEmergency };
   async function route(parts) {
     var p = parts[0] || 'home';
     closeCam(); clearTimeout(dateTimer); datePending = null;
@@ -1415,6 +1458,7 @@
     else if (p === 'chef') { await loadChefs(); await loadChef(parts[1]); }
     else if (p === 'plan') { await loadPlan(); }
     else if (p === 'hacker') { await loadHacker(); }
+    else if (p === 'rounds') { await loadRounds(); }
     else if (p === 'safety' || p === 'emergency') { await loadPrivate(); }
     else { cur.name = 'give'; await loadGive(); }
     (painters[cur.name] || paintHome)();
@@ -1430,6 +1474,11 @@
     if (RO() && ['chtab', 'hpdf', 'plpdf'].indexOf(act) < 0) return;   // sub-leader: read-only
     if (act === 'rule') { L.ruleId = Number(v); paintGive(); }
     else if (act === 'tog') { var k = Number(v); if (L.sel[k]) delete L.sel[k]; else L.sel[k] = true; paintGive(); }
+    else if (act === 'rdask') { L.rd.ask = 'close'; paintRounds(); }
+    else if (act === 'rdno') { L.rd.ask = null; paintRounds(); }
+    else if (act === 'rdyes') closeRound();
+    else if (act === 'rdundo') { L.rd.ask = 'undo'; paintRounds(); }
+    else if (act === 'rdundoyes') undoRound();
     else if (act === 'prize') { togglePrize(t.checked); }
     else if (act === 'gsclear') { L.gq = ''; var gi = document.getElementById('gsearch'); if (gi) { gi.value = ''; gi.focus(); } giveFilterNow(); }
     else if (act === 'selall') {
@@ -1497,6 +1546,7 @@
     if (ev.target.matches && ev.target.matches('.ttable textarea')) autosize(ev.target);
     var t = ev.target, k = t.getAttribute && t.getAttribute('data-l-input'); if (!k) return;
     var id = Number(t.getAttribute('data-id'));
+    if (k === 'rdname') { L.rd.name = t.value; return; }
     if (k === 'gsearch') { L.gq = t.value; giveFilterNow(); }
     else if (k === 'q') { L.q = t.value; var el = document.getElementById('elist'); if (el) el.innerHTML = elistHtml(); }
     else if (k === 'min') arow(id).min = t.value;

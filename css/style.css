@@ -677,3 +677,13 @@ input.sm{width:100%;height:44px;box-sizing:border-box;border:1.5px solid #D9CBBD
 .prizecard input:checked+.psw::after{transform:translateX(20px)}
 .prizecard input:focus-visible+.psw{outline:2px solid var(--orange);outline-offset:2px}
 .prizecard .ptx b{display:block;font-size:15px}.prizecard .ptx small{font-size:12.5px;color:var(--muted)}
+
+.rdwrap{display:flex;flex-direction:column;gap:14px;max-width:760px}
+.rdnow{font-family:var(--display);font-size:40px;line-height:1;text-transform:uppercase;color:var(--orange-text)}
+.rdbtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.rdc summary{cursor:pointer;display:flex;flex-direction:column;gap:2px;list-style:none}
+.rdc summary::-webkit-details-marker{display:none}
+.rdt{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+.rdt th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-bottom:2px solid var(--ink);padding:6px 6px}
+.rdt td{padding:7px 6px;border-bottom:1px solid var(--line)}
+.rdt .rk,.rdt .pt{font-weight:700;width:54px}
